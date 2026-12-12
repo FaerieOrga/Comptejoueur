@@ -772,11 +772,7 @@ textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
   font-size: 8px;
   line-height: 1;
 }
-.pastille-chr-new {
-  background: #d93829;
-  color: #fff;
-  box-shadow: 0 0 6px rgba(217, 56, 41, 0.8);
-}
+.pastille-chr-new { background: #b83227; color: #fff; }
 .pastille-chr-has {
   background: #d98a1c;
   color: #fff;
@@ -2017,7 +2013,7 @@ function ouvrirChronique(i) {
 
   const role = (state.role === 'joueur') ? 'joueur' : 'orga';
   const notifField = role === 'joueur' ? 'notifJoueur' : 'notifOrga';
- if (c[notifField] === '1') {
+  if (c[notifField] === '1') {
     c[notifField] = '0';
     if (role === 'orga') {
       const resteNotifChr = state.chroniques.some(x => String(x.notifOrga) === '1');
@@ -2031,7 +2027,12 @@ function ouvrirChronique(i) {
         const resteNotifPerso = state.allPersos.some(p => Boolean(p.notifChronique));
         if (!resteNotifPerso && state.email) {
           const jObj = state.allJoueurs.find(j => String(j.email).toLowerCase() === String(state.email).toLowerCase());
-          if (jObj) jObj.notifChronique = false;
+          if (jObj) {
+            jObj.notifChronique = false;
+            if (typeof renderTableJoueurs === 'function') {
+              renderTableJoueurs(state.allJoueurs);
+            }
+          }
         }
       }
     }
@@ -2039,6 +2040,7 @@ function ouvrirChronique(i) {
     updatePastillesOnglets();
     gs('clearNotifChronique', c.idChronique, role);
   }
+
   hideMsg('err-chr');
 }
 
@@ -2275,6 +2277,10 @@ async function orgaViewJoueur(email, nom, prenom) {
 
 function retourTableau() {
   state.role = 'orga';
+  state.cache.persosByEmail = {};
+  if (state.cache) {
+    state.cache.joueurs = null;
+  }
   document.getElementById('fiche-screen').style.display     = 'none';
   document.getElementById('dashboard-screen').style.display = 'none';
   document.getElementById('orga-screen').style.display      = '';
