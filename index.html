@@ -880,12 +880,13 @@ textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
       </div>
 
       <div class="onglets-nav">
-        <button class="onglet-btn active" onclick="showOnglet('bg', this)">Le BG</button>
-        <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga</button>
-        <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens</button>
-        <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso</button>
-      </div>
+  <button class="onglet-btn active" id="onglet-bg-btn" onclick="showOnglet('bg', this)">Le BG</button>
+  <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga</button>
+  <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens</button>
+  <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso</button>
+</div>
 
+      
       <!-- BG -->
       <div id="onglet-bg">
         <div class="infos-bloc">
@@ -1577,6 +1578,12 @@ async function creerPersoJoueur() {
   });
 }
 
+function aNotifFicheJoueur(p) {
+  const n = String(p.notifNonLue || '').trim();
+  const notifOnglets = (n !== '' && n !== '0');
+  return notifOnglets || Boolean(p.notifChroniqueJoueur);
+}
+
 function renderDashboard(list) {
   const grid = document.getElementById('persos-grid');
   if (!list || !list.length) {
@@ -1584,19 +1591,20 @@ function renderDashboard(list) {
     return;
   }
   grid.innerHTML = list.map(p => {
-    const showChrDot = (state.role === 'orga-view') && Boolean(p.notifChronique);
-    const pastilleChr = showChrDot
-      ? `<span class="pastille-chr pastille-chr-new" title="Nouvelle activité dans la chronique">●</span>`
+    const isOrgaView = (state.role === 'orga-view');
+    const showDot = isOrgaView ? Boolean(p.notifChronique) : aNotifFicheJoueur(p);
+    const pastille = showDot
+      ? `<span class="pastille-chr pastille-chr-new" title="Nouvelle modification non lue">●</span>`
       : '';
 
     return `
       <div class="perso-card" id="card-${p.idPerso}" onclick="handleSelectPerso('${p.idPerso}')">
-        ${p.notifNonLue === '1' ? '<div class="notif-badge">!</div>' : ''}
+        ${(!isOrgaView && showDot) ? '<div class="notif-badge">!</div>' : ''}
         ${p.photoUrl
           ? `<img class="perso-card-photo" src="${formatDriveImgUrl(p.photoUrl)}" alt="${p.nomPersonnage}">`
           : `<div class="perso-card-photo-ph">🧙</div>`}
         <div class="perso-card-body">
-          <div class="perso-card-nom" style="display:flex;align-items:center;gap:6px">${p.nomPersonnage || '(Sans nom)'}${pastilleChr}</div>
+          <div class="perso-card-nom" style="display:flex;align-items:center;gap:6px">${p.nomPersonnage || '(Sans nom)'}${pastille}</div>
           <div class="perso-card-statut">${p.statutPerso || 'PJ'}</div>
           <div class="perso-card-date">${p.dateModif ? 'Modifié le ' + p.dateModif : ''}</div>
         </div>
@@ -1604,6 +1612,7 @@ function renderDashboard(list) {
     `;
   }).join('');
 }
+  
 async function handleSelectPerso(idPerso) {
   const card = document.getElementById('card-' + idPerso);
   if (card) card.classList.add('loading');
@@ -1650,14 +1659,18 @@ function appliquerFicheSurEcran(data, isOrgaView) {
   document.getElementById('btn-retour-orga').style.display  = isOrgaView ? '' : 'none';
   document.getElementById('btn-fiche-chat').style.display   = isOrgaView ? 'none' : '';
 
+  const avaitNotifBg = (state.role === 'joueur') && getNotifOngletsJoueur().includes('bg');
+
   renderFiche(state.perso);
-  showOnglet('bg', document.querySelector('.onglet-btn'));
+  showOnglet('bg', document.getElementById('onglet-bg-btn'));
   renderNotesOrga(data.notesOrga || {});
   renderLiens(state.liens);
   renderChroniques(state.chroniques);
-  updateOngletChrNotif();
-  updatePastillesOnglets(data.notesOrga || {});
-  
+  updatePastillesOnglets();
+
+  if (avaitNotifBg) {
+    toggleDotSurBouton('onglet-bg-btn', true);
+  }
 }
 
 async function ouvrirFiche(idPerso) {
@@ -1666,21 +1679,6 @@ async function ouvrirFiche(idPerso) {
 
   pushNavState('fiche');
   appliquerFicheSurEcran(data, false);
-
-  if (data.perso.notifNonLue === '1') {
-    data.perso.notifNonLue = '0';
-    const p = state.allPersos.find(x => x.idPerso === idPerso);
-    if (p) p.notifNonLue = '0';
-    gs('clearNotifPerso', state.email, idPerso);
-  }
-}
-
-async function ouvrirFicheOrga(email, idPerso) {
-  const data = await fetchFicheComplete(email, idPerso);
-  if (!data || !data.perso) { showToast('Personnage introuvable'); return; }
-
-  pushNavState('orga-fiche');
-  appliquerFicheSurEcran(data, true);
 }
 
 function renderFiche(p) {
@@ -1725,32 +1723,81 @@ function renderNotesOrga(notes) {
 }
 
 // ── ONGLETS ──────────────────────────────────────────────────
+
+  function getNotifOngletsJoueur() {
+  if (!state.perso) return [];
+  let val = String(state.perso.notifNonLue || '').trim();
+  if (!val || val === '0') return [];
+  if (val === '1') return ['bg'];
+  return val.split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function toggleDotSurBouton(btnId, actif) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  let dot = btn.querySelector('.onglet-notif');
+  if (actif && !dot) {
+    dot = document.createElement('span');
+    dot.className = 'onglet-notif';
+    btn.appendChild(dot);
+  } else if (!actif && dot) {
+    dot.remove();
+  }
+}
+
+function updateOngletChrNotif() {
+  const hasNotifChr = (state.chroniques || []).some(c =>
+    (state.role === 'joueur' && String(c.notifJoueur) === '1') ||
+    (state.role !== 'joueur' && String(c.notifOrga) === '1')
+  );
+  toggleDotSurBouton('onglet-chr-btn', hasNotifChr);
+}
+
+function updatePastillesOnglets() {
+  const isJoueur = (state.role === 'joueur');
+  const notifs = isJoueur ? getNotifOngletsJoueur() : [];
+
+  toggleDotSurBouton('onglet-bg-btn', isJoueur && notifs.includes('bg'));
+  toggleDotSurBouton('onglet-orga-btn', isJoueur && notifs.includes('orga'));
+  toggleDotSurBouton('onglet-liens-btn', isJoueur && notifs.includes('liens'));
+  updateOngletChrNotif();
+
+  // Met à jour la carte du perso en mémoire côté joueur
+  if (isJoueur && state.perso) {
+    const pCard = (state.allPersos || []).find(p => p.idPerso === state.perso.idPerso);
+    if (pCard) {
+      pCard.notifNonLue = state.perso.notifNonLue;
+      pCard.notifChroniqueJoueur = (state.chroniques || []).some(c => String(c.notifJoueur) === '1');
+    }
+  }
+}
+
+function marquerOngletLuJoueur(onglet) {
+  if (state.role !== 'joueur' || !state.perso) return;
+  const notifs = getNotifOngletsJoueur();
+  if (!notifs.includes(onglet)) return;
+
+  const reste = notifs.filter(n => n !== onglet);
+  state.perso.notifNonLue = reste.length ? reste.join(',') : '0';
+  updatePastillesOnglets();
+  gs('clearNotifPerso', state.email, state.perso.idPerso, onglet);
+}
+
 function showOnglet(id, btn) {
   ['bg','orga','liens','chroniques'].forEach(o => {
     document.getElementById('onglet-' + o).style.display = (o === id) ? '' : 'none';
   });
   document.querySelectorAll('.onglet-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
+
+  toggleDotSurBouton('onglet-bg-btn', false);
+  if (id === 'bg' || id === 'orga' || id === 'liens') {
+    marquerOngletLuJoueur(id);
+  }
   if (id === 'chroniques') {
     document.getElementById('chroniques-list-view').style.display   = '';
     document.getElementById('chroniques-editor-view').style.display = 'none';
     updateOngletChrNotif();
-  }
-}
-
-function updateOngletChrNotif() {
-  const hasNotif = state.chroniques.some(c =>
-    (state.role === 'joueur' && c.notifJoueur === '1') ||
-    (state.role !== 'joueur' && c.notifOrga === '1')
-  );
-  const btn = document.getElementById('onglet-chr-btn');
-  let dot = btn.querySelector('.onglet-notif');
-  if (hasNotif && !dot) {
-    dot = document.createElement('span');
-    dot.className = 'onglet-notif';
-    btn.appendChild(dot);
-  } else if (!hasNotif && dot) {
-    dot.remove();
   }
 }
 
@@ -1771,18 +1818,6 @@ function setPastilleOnglet(idPastille, mode, titre) {
   }
 }
 
-function updatePastillesOnglets() {
-  // Chroniques : pastille uniquement s'il y a une nouveauté non lue
-  const aNotifChr = state.chroniques.some(c =>
-    (state.role === 'joueur' && c.notifJoueur === '1') ||
-    (state.role !== 'joueur' && c.notifOrga === '1')
-  );
-  setPastilleOnglet(
-    'pastille-chroniques',
-    aNotifChr ? 'new' : 'none',
-    'Nouvelle activité dans les chroniques'
-  );
-}
   
 // ── EDIT FICHE ───────────────────────────────────────────────
 function openEditFiche() {
@@ -1950,7 +1985,7 @@ async function saveLienJoueur() {
   };
   await withBtnLoading('btn-save-lien', 'Sauvegarde…', async () => {
     try {
-      await gs('saveLien', state.email, state.perso.idPerso, lien, state.editLienIndex);
+      await gs('saveLien', state.email, state.perso.idPerso, lien, state.editLienIndex, state.role !== 'joueur');
       if (state.editLienIndex >= 0) state.liens[state.editLienIndex] = lien;
       else state.liens.push(lien);
       if (state.cache.fiches[state.perso.idPerso]) {
