@@ -2215,10 +2215,8 @@ function renderTableJoueurs(list) {
   tbody.innerHTML = list.map(j => {
     const nomComplet = `${j.prenomJoueur} ${j.nomJoueur}`.trim();
     const pastille = j.notifChronique
-      ? `<span class="pastille-chr pastille-chr-new" title="Nouvelle activité dans la chronique">●</span>`
-      : (j.hasChronique
-          ? `<span class="pastille-chr pastille-chr-has" title="Chronique déjà écrite">●</span>`
-          : '');
+      ? `<span class="pastille-chr pastille-chr-new" title="Nouvelle activité non lue dans la chronique">●</span>`
+      : '';
 
     return `
       <tr>
@@ -2235,7 +2233,7 @@ function renderTableJoueurs(list) {
     `;
   }).join('');
 }
-
+  
 function filterJoueurs(q) {
   const filtered = state.allJoueurs.filter(j =>
     `${j.nomJoueur} ${j.prenomJoueur} ${j.email}`.toLowerCase().includes(q.toLowerCase())
