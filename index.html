@@ -1406,6 +1406,9 @@ async function doLoginJoueur() {
       state.email        = r.email;
       state.nomJoueur    = r.nomJoueur;
       state.prenomJoueur = r.prenomJoueur;
+      if (Array.isArray(r.personnages)) {
+        state.cache.persosByEmail[r.email.toLowerCase()] = r.personnages;
+      }
       document.getElementById('login-screen').style.display = 'none';
       pushNavState('dashboard');
       await loadDashboard();
@@ -1483,11 +1486,15 @@ async function doLoginOrga() {
   await withBtnLoading('btn-login-orga', 'Connexion…', async () => {
     const r = email ? await gs('loginOrga', email, pwd) : await gs('loginOrga', pwd);
     if (r && r.ok) {
-      state.orgaCreds = { email, pwd };
+      state.orgaCreds    = { email, pwd };
       state.role         = 'orga';
       state.email        = r.email || 'orga';
       state.nomJoueur    = r.nomOrga || 'Orga';
       state.prenomJoueur = r.prenomOrga || '';
+      if (Array.isArray(r.joueurs)) {
+        state.allJoueurs = r.joueurs;
+        if (r.persosByEmail) state.cache.persosByEmail = r.persosByEmail;
+      }
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('orga-screen').style.display  = '';
       pushNavState('orga');
@@ -1550,8 +1557,9 @@ async function loadDashboard() {
   document.getElementById('dashboard-titre').textContent             = `Mes Personnages`;
   document.getElementById('dashboard-sous-titre').textContent        = `Bienvenue, ${state.prenomJoueur} — choisissez un personnage`;
 
-  if (state.cache.persosByEmail[state.email]) {
-    state.allPersos = state.cache.persosByEmail[state.email];
+  const key = String(state.email || '').trim().toLowerCase();
+  if (state.cache.persosByEmail[key]) {
+    state.allPersos = state.cache.persosByEmail[key];
     renderDashboard(state.allPersos);
     return;
   }
@@ -1559,7 +1567,7 @@ async function loadDashboard() {
   document.getElementById('persos-grid').innerHTML = '<div style="font-family:\'IM Fell English\',serif;font-style:italic;color:var(--ink-light);padding:20px 0;">Chargement des personnages…</div>';
   const result = await gs('getPersonnages', state.email);
   state.allPersos = result && result.personnages ? result.personnages : [];
-  state.cache.persosByEmail[state.email] = state.allPersos;
+  state.cache.persosByEmail[key] = state.allPersos;
   renderDashboard(state.allPersos);
 }
 
@@ -1569,7 +1577,8 @@ async function creerPersoJoueur() {
   await withBtnLoading('btn-joueur-add-perso', 'Création…', async () => {
     const r = await gs('addPersonnageJoueur', state.email, nom.trim());
     if (r && r.ok) {
-      delete state.cache.persosByEmail[state.email];
+     const key = String(state.email || '').trim().toLowerCase();
+     delete state.cache.persosByEmail[key];
       showToast('✦ Personnage créé !');
       await loadDashboard();
     } else {
@@ -2235,8 +2244,11 @@ async function loadAllJoueurs(forceRefresh = false) {
     return;
   }
   try {
-    const result     = await gs('getAllJoueurs');
+    const result = await gs('getAllJoueurs');
     state.allJoueurs = result && result.joueurs ? result.joueurs : [];
+    if (result && result.persosByEmail) {
+      state.cache.persosByEmail = result.persosByEmail;
+    }
     renderTableJoueurs(state.allJoueurs);
   } catch(e) { showToast('ERREUR : ' + e.message); }
 }
@@ -2257,7 +2269,7 @@ function renderTableJoueurs(list) {
       <tr>
         <td>${nomComplet}</td>
         <td>${j.email}</td>
-        <td>—</td>
+        <td>${j.nbPersos !== undefined ? j.nbPersos : '—'}</td>
         <td style="font-size:0.8rem;color:var(--ink-light)">${j.dateCreation || '—'}</td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" onclick="orgaViewJoueur('${j.email}','${j.nomJoueur}','${j.prenomJoueur}')">Voir persos${pastille}</button>
@@ -2295,8 +2307,9 @@ async function orgaViewJoueur(email, nom, prenom) {
   document.getElementById('dashboard-sous-titre').textContent        = 'Cliquez sur un personnage pour voir sa fiche';
   pushNavState('orga-persos');
 
-  if (state.cache.persosByEmail[email]) {
-    state.allPersos = state.cache.persosByEmail[email];
+  const key = String(email || '').trim().toLowerCase();
+  if (state.cache.persosByEmail[key]) {
+    state.allPersos = state.cache.persosByEmail[key];
     renderDashboard(state.allPersos);
     return;
   }
@@ -2304,20 +2317,17 @@ async function orgaViewJoueur(email, nom, prenom) {
   document.getElementById('persos-grid').innerHTML = '<div style="font-family:\'IM Fell English\',serif;font-style:italic;color:var(--ink-light);padding:20px 0;">Chargement des personnages…</div>';
   const result = await gs('getPersonnages', email);
   state.allPersos = result && result.personnages ? result.personnages : [];
-  state.cache.persosByEmail[email] = state.allPersos;
+  state.cache.persosByEmail[key] = state.allPersos;
   renderDashboard(state.allPersos);
 }
 
 function retourTableau() {
   state.role = 'orga';
-  state.cache.persosByEmail = {};
-  if (state.cache) {
-    state.cache.joueurs = null;
-  }
   document.getElementById('fiche-screen').style.display     = 'none';
   document.getElementById('dashboard-screen').style.display = 'none';
   document.getElementById('orga-screen').style.display      = '';
-  loadAllJoueurs(true);
+  // Affichage instantané depuis la mémoire déjà à jour !
+  renderTableJoueurs(state.allJoueurs);
 }
 
 // ── AJOUTER JOUEUR ───────────────────────────────────────────
@@ -2392,27 +2402,23 @@ async function doAddPerso() {
   await withBtnLoading('btn-add-perso', 'Création…', async () => {
     try {
       await gs('addPersonnage', email, nom, statut);
-      delete state.cache.persosByEmail[email];
+      const key = String(email || '').trim().toLowerCase();
+      delete state.cache.persosByEmail[key];
       showMsg('ok-ap', `✦ Personnage "${nom}" créé !`, 'success');
       if (state.role === 'orga-view' && state.email === email) {
         const result = await gs('getPersonnages', email);
         state.allPersos = result && result.personnages ? result.personnages : [];
-        state.cache.persosByEmail[email] = state.allPersos;
+        state.cache.persosByEmail[key] = state.allPersos;
         renderDashboard(state.allPersos);
       }
     } catch(e) { showMsg('err-ap', 'Erreur : ' + e.message); }
   });
 }
 
-// ── INIT SHEET ───────────────────────────────────────────────
-async function initSheetOrga() {
-  await withBtnLoading('btn-init-sheet', 'Initialisation…', async () => {
-    try {
-      const r = await gs('initSheet');
-      showToast('✦ ' + r);
-    } catch(e) { showToast('Erreur : ' + e.message); }
-  });
-}
+// ── INIT ─────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  pushNavState('init');
+});
 
 // ── DÉS ──────────────────────────────────────────────────────
 let deActif = 4;
