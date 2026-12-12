@@ -884,10 +884,10 @@ textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
       </div>
 
       <div class="onglets-nav">
-        <button class="onglet-btn active" onclick="showOnglet('bg', this)">Le BG</button>
-        <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga</button>
-        <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens</button>
-        <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso</button>
+        <button class="onglet-btn active" id="onglet-bg-btn" onclick="showOnglet('bg', this)">Le BG <span class="onglet-pastille" id="pastille-bg"></span></button>
+        <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga <span class="onglet-pastille" id="pastille-orga"></span></button>
+        <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens <span class="onglet-pastille" id="pastille-liens"></span></button>
+        <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso <span class="onglet-pastille" id="pastille-chroniques"></span></button>
       </div>
 
       <!-- BG -->
@@ -1662,6 +1662,8 @@ function appliquerFicheSurEcran(data, isOrgaView) {
   renderLiens(state.liens);
   renderChroniques(state.chroniques);
   updateOngletChrNotif();
+  updatePastillesOnglets(data.notesOrga || {});
+  
 }
 
 async function ouvrirFiche(idPerso) {
@@ -1755,6 +1757,51 @@ function updateOngletChrNotif() {
   }
 }
 
+function setPastilleOnglet(idPastille, mode, titre) {
+  const el = document.getElementById(idPastille);
+  if (!el) return;
+  el.className = 'onglet-pastille';
+  el.textContent = '';
+  el.title = '';
+  if (mode === 'new') {
+    el.classList.add('pastille-chr', 'pastille-chr-new');
+    el.textContent = '●';
+    el.title = titre || 'Nouveau contenu';
+  } else if (mode === 'has') {
+    el.classList.add('pastille-chr', 'pastille-chr-has');
+    el.textContent = '●';
+    el.title = titre || 'Contenu présent';
+  }
+}
+
+function updatePastillesOnglets(notesOrga) {
+  const p = state.perso || {};
+  const aDuBg = Boolean(
+    String(p.histoire || '').trim() ||
+    String(p.savoirFaire || '').trim() ||
+    String(p.photoUrl || '').trim() ||
+    String(p.liensUtiles || '').trim()
+  );
+  setPastilleOnglet('pastille-bg', aDuBg ? 'has' : 'none', 'BG renseigné');
+
+  const aDesNotes = Boolean(notesOrga && String(notesOrga.notes || '').trim());
+  setPastilleOnglet('pastille-orga', aDesNotes ? 'has' : 'none', 'Notes orga présentes');
+
+  const aDesLiens = Array.isArray(state.liens) && state.liens.length > 0;
+  setPastilleOnglet('pastille-liens', aDesLiens ? 'has' : 'none', 'Liens renseignés');
+
+  const aNotifChr = state.chroniques.some(c =>
+    (state.role === 'joueur' && c.notifJoueur === '1') ||
+    (state.role !== 'joueur' && c.notifOrga === '1')
+  );
+  const aDesChr = state.chroniques.some(c => String(c.contenu || '').trim() !== '' || String(c.titreChronique || '').trim() !== '');
+  setPastilleOnglet(
+    'pastille-chroniques',
+    aNotifChr ? 'new' : (aDesChr ? 'has' : 'none'),
+    aNotifChr ? 'Nouvelle activité dans les chroniques' : 'Chronique présente'
+  );
+}
+  
 // ── EDIT FICHE ───────────────────────────────────────────────
 function openEditFiche() {
   const p      = state.perso;
