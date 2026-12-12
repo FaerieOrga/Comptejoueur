@@ -2035,19 +2035,22 @@ function renderChroniques(list) {
     grid.innerHTML = '<div style="font-family:\'IM Fell English\',serif;font-style:italic;color:var(--ink-light);">Aucune chronique pour l\'instant.</div>';
     return;
   }
-  grid.innerHTML = list.map((c, i) => `
-    <div class="chronique-card" onclick="ouvrirChronique(${i})">
-      <div class="chronique-card-left">
-        <div class="chronique-titre">${c.titreChronique || '(Sans titre)'}</div>
-        <div class="chronique-meta">
-          Créée le ${c.dateCreation || '—'} · Modifiée le ${c.dateModif || '—'}
-          ${c.auteurDerniereModif ? '· par ' + (c.auteurDerniereModif === 'orga' ? 'l\'Orga' : 'vous') : ''}
+  grid.innerHTML = list.map((c, i) => {
+    const hasNotif = (state.role === 'joueur' && String(c.notifJoueur || '').trim() === '1') ||
+                     (state.role !== 'joueur' && String(c.notifOrga || '').trim() === '1');
+    return `
+      <div class="chronique-card" onclick="ouvrirChronique(${i})">
+        <div class="chronique-card-left">
+          <div class="chronique-titre">${c.titreChronique || '(Sans titre)'}</div>
+          <div class="chronique-meta">
+            Créée le ${c.dateCreation || '—'} · Modifiée le ${c.dateModif || '—'}
+            ${c.auteurDerniereModif ? '· par ' + (c.auteurDerniereModif === 'orga' ? 'l\'Orga' : 'vous') : ''}
+          </div>
         </div>
+        ${hasNotif ? '<div class="chronique-notif">!</div>' : ''}
       </div>
-      ${(state.role === 'joueur' && c.notifJoueur === '1') || (state.role !== 'joueur' && c.notifOrga === '1')
-        ? '<div class="chronique-notif">!</div>' : ''}
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function ouvrirChronique(i) {
@@ -2065,10 +2068,10 @@ function ouvrirChronique(i) {
 
   const role = (state.role === 'joueur') ? 'joueur' : 'orga';
   const notifField = role === 'joueur' ? 'notifJoueur' : 'notifOrga';
-  if (c[notifField] === '1') {
+  if (String(c[notifField] || '').trim() === '1') {
     c[notifField] = '0';
     if (role === 'orga') {
-      const resteNotifChr = state.chroniques.some(x => String(x.notifOrga) === '1');
+      const resteNotifChr = state.chroniques.some(x => String(x.notifOrga || '').trim() === '1');
       if (!resteNotifChr && state.perso) {
         state.perso.notifChronique = false;
         const pCard = state.allPersos.find(p => p.idPerso === state.perso.idPerso);
@@ -2095,7 +2098,7 @@ function ouvrirChronique(i) {
 
   hideMsg('err-chr');
 }
-
+  
 function retourChroniques() {
   document.getElementById('chroniques-list-view').style.display   = '';
   document.getElementById('chroniques-editor-view').style.display = 'none';
@@ -2131,6 +2134,10 @@ async function saveChronique() {
       if (r.ok) {
         c.titreChronique = titre;
         c.contenu        = contenu;
+        if (auteur === 'joueur') {
+          c.notifJoueur = '0';
+          await gs('clearNotifChronique', c.idChronique, 'joueur');
+        }
         document.getElementById('chr-edit-titre').textContent = titre;
         showToast('✦ Chronique sauvegardée');
       } else {
