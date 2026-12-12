@@ -1775,30 +1775,20 @@ function setPastilleOnglet(idPastille, mode, titre) {
 }
 
 function updatePastillesOnglets(notesOrga) {
-  const p = state.perso || {};
-  const aDuBg = Boolean(
-    String(p.histoire || '').trim() ||
-    String(p.savoirFaire || '').trim() ||
-    String(p.photoUrl || '').trim() ||
-    String(p.liensUtiles || '').trim()
-  );
-  setPastilleOnglet('pastille-bg', aDuBg ? 'has' : 'none', 'BG renseigné');
+  // BG, Notes Orga et Liens : pas de pastille permanente juste parce qu'il y a du texte
+  setPastilleOnglet('pastille-bg', 'none');
+  setPastilleOnglet('pastille-orga', 'none');
+  setPastilleOnglet('pastille-liens', 'none');
 
-  const aDesNotes = Boolean(notesOrga && String(notesOrga.notes || '').trim());
-  setPastilleOnglet('pastille-orga', aDesNotes ? 'has' : 'none', 'Notes orga présentes');
-
-  const aDesLiens = Array.isArray(state.liens) && state.liens.length > 0;
-  setPastilleOnglet('pastille-liens', aDesLiens ? 'has' : 'none', 'Liens renseignés');
-
+  // Chroniques : pastille uniquement s'il y a une nouveauté non lue
   const aNotifChr = state.chroniques.some(c =>
     (state.role === 'joueur' && c.notifJoueur === '1') ||
     (state.role !== 'joueur' && c.notifOrga === '1')
   );
-  const aDesChr = state.chroniques.some(c => String(c.contenu || '').trim() !== '' || String(c.titreChronique || '').trim() !== '');
   setPastilleOnglet(
     'pastille-chroniques',
-    aNotifChr ? 'new' : (aDesChr ? 'has' : 'none'),
-    aNotifChr ? 'Nouvelle activité dans les chroniques' : 'Chronique présente'
+    aNotifChr ? 'new' : 'none',
+    'Nouvelle activité dans les chroniques'
   );
 }
   
@@ -2035,6 +2025,7 @@ function ouvrirChronique(i) {
     gs('clearNotifChronique', c.idChronique, role);
     c[notifField] = '0';
     updateOngletChrNotif();
+    updatePastillesOnglets();
   }
 
   hideMsg('err-chr');
