@@ -761,6 +761,27 @@ textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
   .login-title { font-size: 1.6rem; }
   .persos-grid { grid-template-columns: 1fr 1fr; }
 }
+
+  .pastille-chr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  font-size: 8px;
+  line-height: 1;
+}
+.pastille-chr-new {
+  background: #d93829;
+  color: #fff;
+  box-shadow: 0 0 6px rgba(217, 56, 41, 0.8);
+}
+.pastille-chr-has {
+  background: #d98a1c;
+  color: #fff;
+}
+  
 </style>
 </head>
 <body>
@@ -2134,14 +2155,20 @@ function renderTableJoueurs(list) {
   }
   tbody.innerHTML = list.map(j => {
     const nomComplet = `${j.prenomJoueur} ${j.nomJoueur}`.trim();
+    const pastille = j.notifChronique
+      ? `<span class="pastille-chr pastille-chr-new" title="Nouvelle activité dans la chronique">●</span>`
+      : (j.hasChronique
+          ? `<span class="pastille-chr pastille-chr-has" title="Chronique déjà écrite">●</span>`
+          : '');
+
     return `
       <tr>
         <td>${nomComplet}</td>
         <td>${j.email}</td>
         <td>—</td>
         <td style="font-size:0.8rem;color:var(--ink-light)">${j.dateCreation || '—'}</td>
-        <td style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-sm" onclick="orgaViewJoueur('${j.email}','${j.nomJoueur}','${j.prenomJoueur}')">Voir persos</button>
+        <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" onclick="orgaViewJoueur('${j.email}','${j.nomJoueur}','${j.prenomJoueur}')">Voir persos${pastille}</button>
           <button class="btn btn-sm btn-orga" onclick="openChatOrga('${j.email}','${nomComplet.replace(/'/g, "\\'")}')">✉ Message</button>
           <button class="btn btn-sm btn-ghost" onclick="orgaResetMdp('${j.email}')">🔑 Reset MDP</button>
         </td>
