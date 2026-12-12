@@ -1769,8 +1769,7 @@ function setPastilleOnglet(idPastille, mode, titre) {
   }
 }
 
-function updatePastillesOnglets() {}
-
+function updatePastillesOnglets() {
   // Chroniques : pastille uniquement s'il y a une nouveauté non lue
   const aNotifChr = state.chroniques.some(c =>
     (state.role === 'joueur' && c.notifJoueur === '1') ||
