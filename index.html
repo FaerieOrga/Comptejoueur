@@ -2012,13 +2012,28 @@ function ouvrirChronique(i) {
 
   const role = (state.role === 'joueur') ? 'joueur' : 'orga';
   const notifField = role === 'joueur' ? 'notifJoueur' : 'notifOrga';
-  if (c[notifField] === '1') {
-    gs('clearNotifChronique', c.idChronique, role);
+ if (c[notifField] === '1') {
     c[notifField] = '0';
+    if (role === 'orga') {
+      const resteNotifChr = state.chroniques.some(x => String(x.notifOrga) === '1');
+      if (!resteNotifChr && state.perso) {
+        state.perso.notifChronique = false;
+        const pCard = state.allPersos.find(p => p.idPerso === state.perso.idPerso);
+        if (pCard) pCard.notifChronique = false;
+        if (state.cache.fiches[state.perso.idPerso]) {
+          state.cache.fiches[state.perso.idPerso].perso.notifChronique = false;
+        }
+        const resteNotifPerso = state.allPersos.some(p => Boolean(p.notifChronique));
+        if (!resteNotifPerso && state.email) {
+          const jObj = state.allJoueurs.find(j => String(j.email).toLowerCase() === String(state.email).toLowerCase());
+          if (jObj) jObj.notifChronique = false;
+        }
+      }
+    }
     updateOngletChrNotif();
     updatePastillesOnglets();
+    gs('clearNotifChronique', c.idChronique, role);
   }
-
   hideMsg('err-chr');
 }
 
@@ -2258,7 +2273,7 @@ function retourTableau() {
   document.getElementById('fiche-screen').style.display     = 'none';
   document.getElementById('dashboard-screen').style.display = 'none';
   document.getElementById('orga-screen').style.display      = '';
-  loadAllJoueurs();
+  loadAllJoueurs(true);
 }
 
 // ── AJOUTER JOUEUR ───────────────────────────────────────────
