@@ -1690,6 +1690,14 @@ async function ouvrirFiche(idPerso) {
   appliquerFicheSurEcran(data, false);
 }
 
+  async function ouvrirFicheOrga(email, idPerso) {
+  const data = await fetchFicheComplete(email, idPerso);
+  if (!data || !data.perso) { showToast('Personnage introuvable'); return; }
+
+  pushNavState('orga-fiche');
+  appliquerFicheSurEcran(data, true);
+}
+
 function renderFiche(p) {
   const isOrga = (state.role === 'orga' || state.role === 'orga-view');
   document.getElementById('fiche-nom-joueur').textContent = `${state.prenomJoueur} ${state.nomJoueur}`;
