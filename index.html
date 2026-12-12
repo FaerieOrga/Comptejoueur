@@ -884,10 +884,10 @@ textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
       </div>
 
       <div class="onglets-nav">
-        <button class="onglet-btn active" id="onglet-bg-btn" onclick="showOnglet('bg', this)">Le BG <span class="onglet-pastille" id="pastille-bg"></span></button>
-        <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga <span class="onglet-pastille" id="pastille-orga"></span></button>
-        <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens <span class="onglet-pastille" id="pastille-liens"></span></button>
-        <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso <span class="onglet-pastille" id="pastille-chroniques"></span></button>
+        <button class="onglet-btn active" onclick="showOnglet('bg', this)">Le BG</button>
+        <button class="onglet-btn" id="onglet-orga-btn" onclick="showOnglet('orga', this)">Notes Orga</button>
+        <button class="onglet-btn" id="onglet-liens-btn" onclick="showOnglet('liens', this)">Les Liens</button>
+        <button class="onglet-btn" id="onglet-chr-btn" onclick="showOnglet('chroniques', this)">Chroniques de votre perso</button>
       </div>
 
       <!-- BG -->
@@ -1745,7 +1745,10 @@ function showOnglet(id, btn) {
 }
 
 function updateOngletChrNotif() {
-  const hasNotif = state.chroniques.some(c => c.notifJoueur === '1');
+  const hasNotif = state.chroniques.some(c =>
+    (state.role === 'joueur' && c.notifJoueur === '1') ||
+    (state.role !== 'joueur' && c.notifOrga === '1')
+  );
   const btn = document.getElementById('onglet-chr-btn');
   let dot = btn.querySelector('.onglet-notif');
   if (hasNotif && !dot) {
@@ -1774,11 +1777,7 @@ function setPastilleOnglet(idPastille, mode, titre) {
   }
 }
 
-function updatePastillesOnglets(notesOrga) {
-  // BG, Notes Orga et Liens : pas de pastille permanente juste parce qu'il y a du texte
-  setPastilleOnglet('pastille-bg', 'none');
-  setPastilleOnglet('pastille-orga', 'none');
-  setPastilleOnglet('pastille-liens', 'none');
+function updatePastillesOnglets() {}
 
   // Chroniques : pastille uniquement s'il y a une nouveauté non lue
   const aNotifChr = state.chroniques.some(c =>
