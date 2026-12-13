@@ -659,11 +659,30 @@
       const i = liste.findIndex(x => x.id === r.element.id);
       if (i >= 0) liste[i] = r.element; else liste.push(r.element);
     }
-    if (r.lieu) u.lieux.push(r.lieu);
+    if (r.renommage) renommerLocalement(u, r.renommage.ancien, r.renommage.nouveau);
+    if (r.lieu) {
+      const i = u.lieux.findIndex(x => x.id === r.lieu.id);
+      if (i >= 0) u.lieux[i] = r.lieu; else u.lieux.push(r.lieu);
+    }
     if (r.onglet && u.onglets.indexOf(r.onglet) === -1) u.onglets.push(r.onglet);
     if (r.journal) u.journal.push(r.journal);
     if (r.evenement) u.evenements.push(r.evenement);
     appliquerUnivers(u, true);
+  }
+
+  // Un lieu renommé : on met à jour son chemin et celui de ses sous-lieux partout
+  function renommerLocalement(u, ancien, nouveau) {
+    const ch = x => {
+      if (x === ancien) return nouveau;
+      if (x && x.indexOf(ancien + SEP) === 0) return nouveau + x.slice(ancien.length);
+      return x;
+    };
+    u.lieux.forEach(l => { l.chemin = ch(l.chemin); });
+    ['pnj', 'objets', 'evenements', 'scenes', 'journal'].forEach(k => u[k].forEach(x => { x.lieu = ch(x.lieu); }));
+    if (UV.sel && UV.sel.chemin) UV.sel.chemin = ch(UV.sel.chemin);
+    UV.ouverts = new Set(Array.from(UV.ouverts).map(ch));
+    const champ = $('uvp-lieu');
+    if (champ) champ.value = ch(champ.value);
   }
 
   async function appel(fn, ...args) {
@@ -755,7 +774,7 @@
     let r = null;
     try {
       if (F.type === 'lieu' && F.lieu) {
-        r = await appel('modifierLieu', F.lieu.id, champs);
+        r = await appel('modifierLieu', F.lieu.id, champs, F.lieu.onglet);
         if (r) { const l = UV.d.parId[F.lieu.id]; if (l) UV.sel = { chemin: l.chemin }; }
       } else if (F.type === 'lieu') {
         const p = F.parent;
