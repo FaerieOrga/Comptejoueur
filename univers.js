@@ -135,7 +135,23 @@
   .uv-form .form-group { margin-bottom:10px; }
   .uv-panel { margin-top:24px; border-top:2px solid var(--gold); padding-top:16px; }
   .uv-panel-infos { margin:10px 0 16px; padding:12px 14px; border:1px solid var(--border); background:rgba(255,255,255,0.12); }
+  .uv-recit { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:18px; align-items:start; margin-bottom:16px; }
+  .uv-fil-lieu { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; color:var(--ink-light); margin:14px 0 4px; }
+  .uv-fil-joueur { border-left:3px solid var(--gold); padding:6px 12px; margin-bottom:8px; white-space:pre-wrap; background:rgba(154,123,47,0.08); }
+  .uv-fil-orga { border:1px solid var(--border); background:rgba(255,255,255,0.3); padding:10px 14px; margin-bottom:8px; white-space:pre-wrap; font-family:'IM Fell English',serif; font-size:1.02rem; line-height:1.75; }
+  .uv-fil-date { font-family:'Cinzel',serif; font-size:0.66rem; letter-spacing:1px; color:var(--ink-light); margin-bottom:3px; }
+  .uv-carnet { border:1px solid var(--border); background:rgba(255,255,255,0.15); padding:12px 14px; }
+  .uv-carnet-titre { font-family:'Cinzel',serif; font-weight:700; letter-spacing:1.5px; margin-bottom:6px; }
+  .uv-carnet-cat { font-family:'Cinzel',serif; font-size:0.7rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--red-blood); margin:12px 0 4px; }
+  .uv-carnet-item { margin-bottom:8px; }
+  .uv-carnet-nom { font-weight:600; }
+  .uv-souvenir { font-size:0.9rem; line-height:1.5; margin:2px 0 0 8px; white-space:pre-wrap; }
+  .uv-souvenir-date { font-size:0.72rem; color:var(--ink-light); }
+  .uv-revele { margin:10px 0 16px; padding:10px 14px; border:1px dashed var(--border); }
+  .uv-revele label { display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-family:'Crimson Text',serif; font-size:0.95rem; margin:3px 0; color:var(--ink); }
+  .uv-revele input[type=checkbox] { width:auto; }
   @media (max-width: 700px) {
+    .uv-recit { grid-template-columns:1fr; }
     .uv-layout { grid-template-columns:1fr; }
     .uv-arbre { max-height:260px; }
     .uv-form { grid-template-columns:1fr; }
@@ -181,7 +197,7 @@
 
     // Listes de suggestions partagées (lieux, PNJ, scènes)
     const listes = document.createElement('div');
-    listes.innerHTML = '<datalist id="uv-chemins"></datalist><datalist id="uv-noms"></datalist><datalist id="uv-scenes"></datalist>';
+    listes.innerHTML = '<datalist id="uv-chemins"></datalist><datalist id="uv-noms"></datalist><datalist id="uv-scenes"></datalist><datalist id="uv-objets"></datalist>';
     document.body.appendChild(listes);
 
     // Fenêtre de formulaire
@@ -240,7 +256,18 @@
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
     window.ouvrirChronique = function (i) {
       ouvrirChroniqueOrigine(i);
+      recit();
       panneau();
+    };
+    // Après une correction du texte complet, le fil se met à jour
+    const saveChroniqueOrigine = window.saveChronique;
+    window.saveChronique = async function () {
+      const r = await saveChroniqueOrigine.apply(this, arguments);
+      if (state.currentChronique) {
+        state.currentChronique.contenu = $('chr-contenu').value;
+        rendreFil();
+      }
+      return r;
     };
   }
 
@@ -380,6 +407,7 @@
     $('uv-chemins').innerHTML = UV.d.lieux.map(l => `<option value="${esc(l.chemin)}">`).join('');
     $('uv-noms').innerHTML = UV.d.pnj.map(p => `<option value="${esc(p.nom)}">`).join('');
     $('uv-scenes').innerHTML = UV.d.scenes.map(s => `<option value="${esc(s.titre)}">`).join('');
+    $('uv-objets').innerHTML = UV.d.objets.map(o => `<option value="${esc(o.nom)}">`).join('');
   }
 
   function rendreGauche() {
@@ -821,6 +849,7 @@
         </div>
       </div>
       <div id="uvp-infos" class="uv-panel-infos"><span class="uv-vide">Chargement de l'univers…</span></div>
+      <div id="uvp-revele"></div>
       <div class="form-group">
         <label>Réponse au joueur</label>
         <textarea id="uvp-reponse" style="min-height:160px"></textarea>
@@ -834,6 +863,8 @@
     $('chroniques-editor-view').appendChild(box);
     UV.panneau = box;
     UV.panneauScene = '';
+    UV.reveleP = new Set();
+    UV.reveleO = new Set();
     UV.panneauChronique = chronique;
 
     box.addEventListener('click', surClicPanneau);
@@ -864,6 +895,7 @@
 
     if (!n) {
       infos.innerHTML = '<span class="uv-vide">Choisissez un lieu pour voir ce qui s\'y trouve.</span>';
+      $('uvp-revele').innerHTML = '';
       return;
     }
     const l = n.lieu, d = UV.d;
@@ -891,6 +923,31 @@
     h += section(`Scènes préparées (${sc.length})`, '') + (sc.map(s => carteScene(s, true)).join('') || '<div class="uv-vide">Aucune scène préparée ici.</div>');
     UV.ctx = undefined;
     infos.innerHTML = h;
+    rendreRevele(n, pnj, obj);
+  }
+
+  // Cases à cocher : ce que le personnage découvre (va dans le carnet du joueur)
+  function rendreRevele(n, pnj, obj) {
+    const coche = (set, id) => set.has(id) ? ' checked' : '';
+    // objets portés par les PNJ présents : le joueur peut aussi les découvrir
+    const portes = UV.d.objets.filter(o => !o.lieu && o.detenu && pnj.some(p => norm(p.nom) === norm(o.detenu)));
+    const tousObj = obj.concat(portes);
+    const autresP = Array.from(UV.reveleP).map(id => UV.d.pnj.find(p => p.id === id)).filter(p => p && pnj.indexOf(p) === -1);
+    const autresO = Array.from(UV.reveleO).map(id => UV.d.objets.find(o => o.id === id)).filter(o => o && tousObj.indexOf(o) === -1);
+    let h = `<div class="uv-revele"><div class="uv-meta" style="margin:0 0 6px"><b>Pour le carnet du joueur</b> — le lieu y est ajouté automatiquement. Cochez ce que son personnage découvre :</div>`;
+    h += '<div class="uv-meta"><b>Personnes rencontrées</b></div>';
+    h += pnj.concat(autresP).map(p => `<label><input type="checkbox" data-revele="p" value="${esc(p.id)}"${coche(UV.reveleP, p.id)}> ${esc(p.nom)}</label>`).join('') ||
+      '<div class="uv-vide">Aucun PNJ ici.</div>';
+    h += `<div style="display:flex;gap:6px;margin:4px 0 10px"><input type="text" id="uvp-autre-pnj" list="uv-noms" placeholder="Autre PNJ rencontré…" style="flex:1"><button class="uv-plus" data-act="p-autre-pnj">+ Ajouter</button></div>`;
+    h += '<div class="uv-meta"><b>Objets et indices découverts</b></div>';
+    h += tousObj.concat(autresO).map(o => `<label><input type="checkbox" data-revele="o" value="${esc(o.id)}"${coche(UV.reveleO, o.id)}> ${esc(o.nom)}${o.type ? ' <span class="uv-res-sous">(' + esc(o.type) + (o.detenu ? ', porté par ' + esc(o.detenu) : '') + ')</span>' : ''}</label>`).join('') ||
+      '<div class="uv-vide">Aucun objet ici.</div>';
+    h += `<div style="display:flex;gap:6px;margin-top:4px"><input type="text" id="uvp-autre-obj" list="uv-objets" placeholder="Autre objet ou indice…" style="flex:1"><button class="uv-plus" data-act="p-autre-obj">+ Ajouter</button></div></div>`;
+    $('uvp-revele').innerHTML = h;
+    $('uvp-revele').querySelectorAll('[data-revele]').forEach(cb => cb.addEventListener('change', () => {
+      const set = cb.dataset.revele === 'p' ? UV.reveleP : UV.reveleO;
+      cb.checked ? set.add(cb.value) : set.delete(cb.value);
+    }));
   }
 
   async function surClicPanneau(e) {
@@ -926,6 +983,16 @@
       return;
     }
     if (act === 'p-envoyer') { envoyerReponse(el); return; }
+    if (act === 'p-autre-pnj' || act === 'p-autre-obj') {
+      const pnjOuObj = act === 'p-autre-pnj';
+      const champ = $(pnjOuObj ? 'uvp-autre-pnj' : 'uvp-autre-obj');
+      const liste = pnjOuObj ? UV.d.pnj : UV.d.objets;
+      const x = liste.find(i => norm(i.nom) === norm(champ.value.trim()));
+      if (!x) { showToast('Choisissez un nom dans la liste.'); return; }
+      (pnjOuObj ? UV.reveleP : UV.reveleO).add(x.id);
+      majPanneau();
+      return;
+    }
   }
 
   async function envoyerReponse(btn) {
@@ -938,8 +1005,15 @@
     btn.disabled = true;
     btn.textContent = 'Envoi…';
     try {
+      const revele = {
+        lieu: { id: lieu.id, nom: lieu.nom, chemin: lieu.chemin, description: lieu.description },
+        pnj: Array.from(UV.reveleP).map(id => UV.d.pnj.find(p => p.id === id)).filter(Boolean)
+          .map(p => ({ id: p.id, nom: p.nom, description: p.description })),
+        objets: Array.from(UV.reveleO).map(id => UV.d.objets.find(o => o.id === id)).filter(Boolean)
+          .map(o => ({ id: o.id, nom: o.nom, description: o.description, type: o.type }))
+      };
       const r = await gs('repondreVisite', state.email, state.perso.idPerso, chronique.idChronique,
-        state.perso.nomPersonnage, lieu.chemin, reponse, $('uvp-fait').value.trim(), UV.panneauScene);
+        state.perso.nomPersonnage, lieu.chemin, reponse, $('uvp-fait').value.trim(), UV.panneauScene, revele);
       if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
       chronique.contenu = r.contenu;
       $('chr-contenu').value = r.contenu;
@@ -949,6 +1023,11 @@
       $('uvp-reponse').value = '';
       $('uvp-fait').value = '';
       UV.panneauScene = '';
+      UV.reveleP = new Set();
+      UV.reveleO = new Set();
+      if (r.carnet && UV.carnet) UV.carnet.entrees = UV.carnet.entrees.concat(r.carnet);
+      rendreFil();
+      rendreCarnet();
       integrer(r);
       majPanneau();
       showToast('✦ Réponse envoyée');
@@ -957,6 +1036,185 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Envoyer la réponse';
+    }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  RÉCIT ET CARNET D'UNE CHRONIQUE (joueurs et orgas)
+  // ════════════════════════════════════════════════════════
+  const MARQUEUR = /^— (Réponse de l'orga|Action du joueur) \(([^)]*)\)(?: · (.*?))? —[ \t]*$/gm;
+
+  // Découpe le texte de la chronique en passages joueur / orga
+  function decouper(contenu) {
+    const blocs = [];
+    let cur = { qui: 'joueur', date: '', lieu: '' }, debut = 0, m;
+    const texte = String(contenu || '');
+    MARQUEUR.lastIndex = 0;
+    while ((m = MARQUEUR.exec(texte))) {
+      const t = texte.slice(debut, m.index).trim();
+      if (t) blocs.push(Object.assign({ texte: t }, cur));
+      cur = { qui: m[1].indexOf('Réponse') === 0 ? 'orga' : 'joueur', date: m[2], lieu: m[3] || '' };
+      debut = MARQUEUR.lastIndex;
+    }
+    const fin = texte.slice(debut).trim();
+    if (fin) blocs.push(Object.assign({ texte: fin }, cur));
+    return blocs;
+  }
+
+  function recit() {
+    let box = $('uv-recit');
+    const groupeTexte = $('chr-contenu').closest('.form-group');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'uv-recit';
+      box.className = 'uv-recit';
+      box.innerHTML = `
+        <div>
+          <div id="uv-fil"></div>
+          <div class="form-group" id="uv-suite-groupe" style="margin-top:14px">
+            <label>Ce que fait votre personnage ensuite</label>
+            <textarea id="uv-suite" style="min-height:110px" placeholder="Décrivez ce que votre personnage fait, où il va, à qui il parle…"></textarea>
+            <button class="btn btn-full" id="uv-suite-btn" style="margin-top:8px">Envoyer à l'orga</button>
+          </div>
+          <a class="uv-lien" id="uv-brut-lien" style="font-size:0.85rem">Afficher le texte complet (pour corriger)</a>
+        </div>
+        <div class="uv-carnet" id="uv-carnet"></div>`;
+      groupeTexte.parentNode.insertBefore(box, groupeTexte);
+      $('uv-suite-btn').addEventListener('click', envoyerSuite);
+      $('uv-brut-lien').addEventListener('click', () => {
+        const cache = groupeTexte.style.display === 'none';
+        groupeTexte.style.display = cache ? '' : 'none';
+        $('uv-brut-lien').textContent = cache ? 'Masquer le texte complet' : 'Afficher le texte complet (pour corriger)';
+      });
+    }
+    groupeTexte.style.display = 'none';
+    $('uv-brut-lien').textContent = 'Afficher le texte complet (pour corriger)';
+    // Les orgas répondent par le panneau du dessous : pas de case « suite » pour eux
+    $('uv-suite-groupe').style.display = estOrga() ? 'none' : '';
+    $('uv-suite').value = '';
+    rendreFil();
+    chargerCarnet();
+  }
+
+  function rendreFil() {
+    const fil = $('uv-fil');
+    const c = state.currentChronique;
+    if (!fil || !c) return;
+    const blocs = decouper(c.contenu);
+    if (!blocs.length) {
+      fil.innerHTML = `<div class="uv-vide">${estOrga() ? 'Le joueur n\'a encore rien écrit.' : 'Racontez ce que fait votre personnage : l\'orga vous répondra ici.'}</div>`;
+      return;
+    }
+    let dernierLieu = '';
+    fil.innerHTML = blocs.map(b => {
+      let h = '';
+      if (b.qui === 'orga' && b.lieu && b.lieu !== dernierLieu) {
+        h += `<div class="uv-fil-lieu">📍 ${esc(b.lieu)}</div>`;
+        dernierLieu = b.lieu;
+      }
+      const date = b.date ? `<div class="uv-fil-date">${b.qui === 'orga' ? '⚔ L\'orga' : '🧙 Vous'} · ${esc(b.date)}</div>` : '';
+      return h + `<div class="${b.qui === 'orga' ? 'uv-fil-orga' : 'uv-fil-joueur'}">${date}${esc(b.texte)}</div>`;
+    }).join('');
+  }
+
+  async function envoyerSuite() {
+    const c = state.currentChronique;
+    const texte = $('uv-suite').value.trim();
+    if (!c || !texte) { showToast('Écrivez ce que fait votre personnage.'); return; }
+    const btn = $('uv-suite-btn');
+    btn.disabled = true;
+    btn.textContent = 'Envoi…';
+    try {
+      const r = await gs('ajouterAuRecit', state.email, state.perso.idPerso, c.idChronique, texte);
+      if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
+      c.contenu = r.contenu;
+      $('chr-contenu').value = r.contenu;
+      $('uv-suite').value = '';
+      rendreFil();
+      showToast('✦ Envoyé à l\'orga');
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Envoyer à l\'orga';
+    }
+  }
+
+  async function chargerCarnet() {
+    const c = state.currentChronique;
+    UV.carnet = null;
+    $('uv-carnet').innerHTML = '<div class="uv-carnet-titre">📖 Carnet</div><div class="uv-vide">Chargement…</div>';
+    try {
+      const r = await gs('getCarnet', state.email, state.perso.idPerso, c.idChronique);
+      if (state.currentChronique !== c) return;
+      UV.carnet = { entrees: (r && r.entrees) || [], notes: (r && r.notes) || '' };
+    } catch (e) {
+      UV.carnet = { entrees: [], notes: '' };
+    }
+    rendreCarnet();
+  }
+
+  function rendreCarnet() {
+    const box = $('uv-carnet');
+    if (!box || !UV.carnet) return;
+    const cats = [
+      ['Lieu', 'Lieux visités'], ['PNJ', 'Personnes rencontrées'],
+      ['Objet', 'Objets'], ['Indice', 'Indices']
+    ];
+    let h = `<div class="uv-carnet-titre">📖 ${estOrga() ? 'Carnet du personnage' : 'Mon carnet'}</div>`;
+    let vide = true;
+    cats.forEach(([type, titre]) => {
+      const groupes = [];
+      UV.carnet.entrees.filter(e => e.type === type).forEach(e => {
+        const cle = e.idRef || e.nom;
+        let g = groupes.find(x => x.cle === cle);
+        if (!g) { g = { cle, nom: e.nom, lieu: e.lieu, souvenirs: [] }; groupes.push(g); }
+        g.nom = e.nom;
+        g.souvenirs.push(e);
+      });
+      if (!groupes.length) return;
+      vide = false;
+      h += `<div class="uv-carnet-cat">${titre}</div>`;
+      h += groupes.map(g => {
+        let precedente = null;
+        const souv = g.souvenirs.map(s => {
+          const meme = precedente !== null && s.description === precedente;
+          precedente = s.description;
+          if (meme || !s.description) return `<div class="uv-souvenir"><span class="uv-souvenir-date">${type === 'Lieu' ? 'Visité' : 'Vu'} le ${esc(s.date)}</span></div>`;
+          return `<div class="uv-souvenir"><span class="uv-souvenir-date">${esc(s.date)} — </span>${esc(s.description)}</div>`;
+        }).join('');
+        const sous = type === 'Lieu' && g.lieu ? `<div class="uv-souvenir-date">${esc(g.lieu)}</div>` : '';
+        return `<div class="uv-carnet-item"><div class="uv-carnet-nom">${esc(g.nom)}</div>${sous}${souv}</div>`;
+      }).join('');
+    });
+    if (vide) h += '<div class="uv-vide">Les lieux, personnes et indices découverts apparaîtront ici au fil des réponses de l\'orga.</div>';
+    h += `<div class="uv-carnet-cat">${estOrga() ? 'Notes du joueur' : 'Mes notes'}</div>`;
+    if (estOrga()) {
+      h += `<div class="uv-souvenir" style="margin-left:0">${esc(UV.carnet.notes) || '<span class="uv-vide">Aucune note.</span>'}</div>`;
+    } else {
+      h += `<textarea id="uv-notes" style="min-height:110px" placeholder="Vos notes personnelles sur cette chronique">${esc(UV.carnet.notes)}</textarea>
+        <button class="btn btn-sm" id="uv-notes-btn" style="margin-top:6px">Enregistrer mes notes</button>`;
+    }
+    box.innerHTML = h;
+    const btn = $('uv-notes-btn');
+    if (btn) btn.addEventListener('click', enregistrerNotes);
+  }
+
+  async function enregistrerNotes() {
+    const c = state.currentChronique;
+    const btn = $('uv-notes-btn');
+    const notes = $('uv-notes').value;
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    try {
+      const r = await gs('saveNotesCarnet', state.email, state.perso.idPerso, c.idChronique, notes);
+      if (r && r.ok) { UV.carnet.notes = notes; showToast('✦ Notes enregistrées'); }
+      else showToast((r && r.msg) || 'Erreur.');
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Enregistrer mes notes';
     }
   }
 
