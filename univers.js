@@ -16,7 +16,7 @@
 
   // Types de lieux proposés dans le menu déroulant (classés par catégorie)
   const TYPES_LIEUX = [
-    ['Agglomérations', ['Bourg', 'Camp', 'Campement', 'Cité', 'Forteresse', 'Fortin', 'Hameau', 'Lieu-dit', 'Port', 'Quartier', 'Région', 'Royaume', 'Village', 'Ville']],
+    ['Agglomérations', ['Bourg', 'Campement', 'Cité', 'Forteresse', 'Hameau', 'Port', 'Quartier', 'Région', 'Royaume', 'Village', 'Ville']],
     ['Habitations', ['Château', 'Chaumière', 'Demeure', 'Ferme', 'Grange', 'Hangar', 'Hutte', 'Maison', 'Manoir', 'Palais', 'Ruines']],
     ['Boire, manger, dormir', ['Auberge', 'Cuisine', 'Gargote', 'Relais', 'Taverne']],
     ['Commerce et artisanat', ['Atelier', 'Banque', 'Brasserie', 'Comptoir', 'Docks', 'Échoppe', 'Entrepôt', 'Forge', 'Magasin', 'Marché', 'Marché noir', 'Moulin', 'Tannerie']],
@@ -455,13 +455,17 @@
       </details>` : '';
   }
 
+  // Ordre alphabétique sans tenir compte des accents ni des majuscules (« L'Ombre » avec les L…)
+  const alpha = (a, b) => String(a).localeCompare(String(b), 'fr', { sensitivity: 'base', numeric: true });
+  const trier = liste => liste.slice().sort(alpha);
+
   function rendreListes() {
     if (!UV.d) return;
-    $('uv-chemins').innerHTML = UV.d.racines.map(n => `<option value="${esc(n.chemin)}">`).join('') +
-      UV.d.lieux.map(l => `<option value="${esc(l.chemin)}">`).join('');
-    $('uv-noms').innerHTML = UV.d.pnj.map(p => `<option value="${esc(p.nom)}">`).join('');
-    $('uv-scenes').innerHTML = UV.d.scenes.map(s => `<option value="${esc(s.titre)}">`).join('');
-    $('uv-objets').innerHTML = UV.d.objets.map(o => `<option value="${esc(o.nom)}">`).join('');
+    const options = liste => trier(liste.filter(Boolean)).map(x => `<option value="${esc(x)}">`).join('');
+    $('uv-chemins').innerHTML = options(UV.d.racines.map(n => n.chemin).concat(UV.d.lieux.map(l => l.chemin)));
+    $('uv-noms').innerHTML = options(UV.d.pnj.map(p => p.nom));
+    $('uv-scenes').innerHTML = options(UV.d.scenes.map(s => s.titre));
+    $('uv-objets').innerHTML = options(UV.d.objets.map(o => o.nom));
   }
 
   function rendreGauche() {
@@ -486,16 +490,17 @@
 
   function resultats(q) {
     const d = UV.d, res = [];
+    const parNom = (liste, k) => liste.slice().sort((x, y) => alpha(x[k], y[k]));
     const ligne = (ic, titre, sous, attrs) =>
       `<div class="uv-res" ${attrs}>${ic} ${esc(titre)}<div class="uv-res-sous">${esc(sous)}</div></div>`;
-    d.lieux.forEach(l => {
+    parNom(d.lieux, 'nom').forEach(l => {
       if (norm(l.nom).includes(q) || norm(l.type).includes(q))
         res.push(ligne('📍', l.nom + (l.type ? ' (' + l.type + ')' : ''), l.chemin, `data-act="lieu" data-ch="${esc(l.chemin)}"`));
     });
-    d.pnj.forEach(p => { if (norm(p.nom).includes(q)) res.push(ligne('👤', p.nom, p.lieu || p.etat || 'sans lieu', `data-act="voir" data-type="pnj" data-id="${esc(p.id)}"`)); });
-    d.objets.forEach(o => { if (norm(o.nom).includes(q)) res.push(ligne('🗝', o.nom, o.lieu || (o.detenu ? 'détenu par ' + o.detenu : 'sans lieu'), `data-act="voir" data-type="objet" data-id="${esc(o.id)}"`)); });
-    d.scenes.forEach(s => { if (norm(s.titre).includes(q)) res.push(ligne('🎭', s.titre, s.lieu || 'sans lieu', `data-act="voir" data-type="scene" data-id="${esc(s.id)}"`)); });
-    d.evenements.forEach(e => { if (norm(e.nom).includes(q)) res.push(ligne('⚑', e.nom, e.lieu || '', `data-act="voir" data-type="evenement" data-id="${esc(e.id)}"`)); });
+    parNom(d.pnj, 'nom').forEach(p => { if (norm(p.nom).includes(q)) res.push(ligne('👤', p.nom, p.lieu || p.etat || 'sans lieu', `data-act="voir" data-type="pnj" data-id="${esc(p.id)}"`)); });
+    parNom(d.objets, 'nom').forEach(o => { if (norm(o.nom).includes(q)) res.push(ligne('🗝', o.nom, o.lieu || (o.detenu ? 'détenu par ' + o.detenu : 'sans lieu'), `data-act="voir" data-type="objet" data-id="${esc(o.id)}"`)); });
+    parNom(d.scenes, 'titre').forEach(s => { if (norm(s.titre).includes(q)) res.push(ligne('🎭', s.titre, s.lieu || 'sans lieu', `data-act="voir" data-type="scene" data-id="${esc(s.id)}"`)); });
+    parNom(d.evenements, 'nom').forEach(e => { if (norm(e.nom).includes(q)) res.push(ligne('⚑', e.nom, e.lieu || '', `data-act="voir" data-type="evenement" data-id="${esc(e.id)}"`)); });
     return res.slice(0, 80).join('') || '<div class="uv-vide" style="padding:10px">Aucun résultat.</div>';
   }
 
