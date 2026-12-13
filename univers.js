@@ -920,7 +920,7 @@
     btn.textContent = 'Envoi…';
     try {
       const r = await gs('repondreVisite', state.email, state.perso.idPerso, chronique.idChronique,
-        state.perso.nomPersonnage, lieu.id, reponse, $('uvp-fait').value.trim(), UV.panneauScene);
+        state.perso.nomPersonnage, lieu.chemin, reponse, $('uvp-fait').value.trim(), UV.panneauScene);
       if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
       chronique.contenu = r.contenu;
       $('chr-contenu').value = r.contenu;
