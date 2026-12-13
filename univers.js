@@ -263,10 +263,8 @@
     const saveChroniqueOrigine = window.saveChronique;
     window.saveChronique = async function () {
       const r = await saveChroniqueOrigine.apply(this, arguments);
-      if (state.currentChronique) {
-        state.currentChronique.contenu = $('chr-contenu').value;
-        rendreFil();
-      }
+      // index.html met à jour le contenu seulement si l'enregistrement a réussi
+      if (state.currentChronique) rendreFil();
       return r;
     };
   }
@@ -1080,14 +1078,48 @@
         </div>
         <div class="uv-carnet" id="uv-carnet"></div>`;
       groupeTexte.parentNode.insertBefore(box, groupeTexte);
+
+      // Sous le texte complet : un bouton pour enregistrer les corrections
+      const barre = document.createElement('div');
+      barre.id = 'uv-brut-barre';
+      barre.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-8px 0 16px';
+      barre.innerHTML = `<button class="btn btn-sm" id="uv-brut-save">Enregistrer les corrections</button>
+        <span class="uv-meta" id="uv-brut-etat"></span>`;
+      groupeTexte.parentNode.insertBefore(barre, groupeTexte.nextSibling);
+
       $('uv-suite-btn').addEventListener('click', envoyerSuite);
       $('uv-brut-lien').addEventListener('click', () => {
         const cache = groupeTexte.style.display === 'none';
         groupeTexte.style.display = cache ? '' : 'none';
+        barre.style.display = cache ? 'flex' : 'none';
         $('uv-brut-lien').textContent = cache ? 'Masquer le texte complet' : 'Afficher le texte complet (pour corriger)';
+        if (cache) $('chr-contenu').focus();
+      });
+      // Le fil se met à jour pendant la frappe
+      $('chr-contenu').addEventListener('input', () => {
+        rendreFil($('chr-contenu').value);
+        $('uv-brut-etat').textContent = '● Corrections pas encore enregistrées';
+        $('uv-brut-etat').style.color = 'var(--red-blood)';
+      });
+      $('uv-brut-save').addEventListener('click', async () => {
+        const btn = $('uv-brut-save');
+        btn.disabled = true;
+        btn.textContent = 'Enregistrement…';
+        try {
+          await window.saveChronique();
+          if (state.currentChronique && state.currentChronique.contenu === $('chr-contenu').value) {
+            $('uv-brut-etat').textContent = '✓ Enregistré';
+            $('uv-brut-etat').style.color = '';
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Enregistrer les corrections';
+        }
       });
     }
     groupeTexte.style.display = 'none';
+    $('uv-brut-barre').style.display = 'none';
+    $('uv-brut-etat').textContent = '';
     $('uv-brut-lien').textContent = 'Afficher le texte complet (pour corriger)';
     // Les orgas répondent par le panneau du dessous : pas de case « suite » pour eux
     $('uv-suite-groupe').style.display = estOrga() ? 'none' : '';
@@ -1096,11 +1128,12 @@
     chargerCarnet();
   }
 
-  function rendreFil() {
+  // texte : facultatif, pour afficher un aperçu pendant une correction
+  function rendreFil(texte) {
     const fil = $('uv-fil');
     const c = state.currentChronique;
     if (!fil || !c) return;
-    const blocs = decouper(c.contenu);
+    const blocs = decouper(texte != null ? texte : c.contenu);
     if (!blocs.length) {
       fil.innerHTML = `<div class="uv-vide">${estOrga() ? 'Le joueur n\'a encore rien écrit.' : 'Racontez ce que fait votre personnage : l\'orga vous répondra ici.'}</div>`;
       return;
