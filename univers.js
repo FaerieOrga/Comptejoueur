@@ -131,12 +131,14 @@
      - en haut : l'image à la largeur du cadre, qui se fond vers le bas (::after)
      - en bas : la même image calée en bas, qui se fond vers le haut (fond du cadre)
      - entre les deux : la couleur du papier, et les bords déchirés répétés (::before) */
-  .parchment {
-    container-type:inline-size;
-    background:
-      linear-gradient(to top, rgba(236,225,186,0) 0, rgba(236,225,186,0) 55cqw, #ece1ba 95cqw),
-      var(--bg-img) center bottom / 100% auto no-repeat,
-      #ece1ba;
+  .parchment { container-type:inline-size; background:#ece1ba; }
+  /* image du bas : un élément à part (les unités cqw ne marchent pas sur le fond du cadre lui-même) */
+  .parchment > .uv-fond-bas {
+    position:absolute; left:0; right:0; bottom:0; top:auto; z-index:0; pointer-events:none;
+    height:120cqw; max-height:100%;
+    background:var(--bg-img) center bottom / 100% auto no-repeat;
+    -webkit-mask-image:linear-gradient(to top, #000 60%, transparent 100%);
+    mask-image:linear-gradient(to top, #000 60%, transparent 100%);
   }
   .parchment::after {
     content:''; position:absolute; top:0; left:0; right:0; bottom:auto; opacity:1; font-size:0;
@@ -271,6 +273,10 @@
         </div>
       </div>`;
     $('app').appendChild(ecran);
+    // couche « image du bas » dans chaque parchemin (voir le style plus haut)
+    document.querySelectorAll('.parchment').forEach(p => {
+      if (!p.querySelector(':scope > .uv-fond-bas')) p.insertAdjacentHTML('afterbegin', '<div class="uv-fond-bas" aria-hidden="true"></div>');
+    });
 
     // Listes de suggestions partagées (lieux, PNJ, scènes)
     const listes = document.createElement('div');
