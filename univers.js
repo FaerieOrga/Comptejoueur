@@ -1564,7 +1564,10 @@
       return r;
     };
 
-    // Tableau des joueurs : drapeau rouge, pause, suppression
+    // Tableau des joueurs : drapeau rouge, pause, suppression, dates de suivi
+    const entete = document.querySelector('#orga-screen .orga-table thead tr');
+    if (entete) entete.innerHTML = '<th>Nom joueur</th><th>Email</th><th>Nb persos</th><th>Créé le</th>' +
+      '<th>Dernière connexion</th><th>Dernière activité</th><th>Dernier mot de passe</th><th>Actions</th>';
     window.renderTableJoueurs = rendreTableJoueurs;
     $('orga-joueurs-body').addEventListener('click', surClicJoueurs);
 
@@ -1602,9 +1605,10 @@
   function rendreTableJoueurs(list) {
     const tbody = $('orga-joueurs-body');
     if (!list || !list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;font-style:italic;color:var(--ink-light);">Aucun joueur.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;font-style:italic;color:var(--ink-light);">Aucun joueur.</td></tr>';
       return;
     }
+    const date = v => `<td style="font-size:0.8rem;color:var(--ink-light)">${esc(String(v || '').trim() || '—')}</td>`;
     const point = titre => `<span class="pastille-chr pastille-chr-new" title="${titre}">●</span>`;
     tbody.innerHTML = list.map(j => {
       const nom = `${j.prenomJoueur || ''} ${j.nomJoueur || ''}`.trim();
@@ -1614,7 +1618,7 @@
         <td>${pause ? `<span title="${esc(j.noteCompte || 'Compte en pause')}">🚩</span> ` : ''}${esc(nom)}${pause ? '<div class="uv-meta" style="color:var(--red-blood)">En pause' + (j.noteCompte ? ' — ' + esc(j.noteCompte) : '') + '</div>' : ''}</td>
         <td>${em}</td>
         <td>${j.nbPersos !== undefined ? esc(j.nbPersos) : '—'}</td>
-        <td style="font-size:0.8rem;color:var(--ink-light)">${esc(j.dateCreation || '—')}</td>
+        ${date(j.dateCreation)}${date(j.derniereConnexion)}${date(j.derniereActivite)}${date(j.dernierMdp)}
         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" data-j="voir" data-email="${em}">Voir persos${vrai(j.notifChronique) ? point('Nouvelle activité non lue dans la chronique') : ''}</button>
           <button class="btn btn-sm btn-orga" style="display:inline-flex;align-items:center;gap:5px" data-j="message" data-email="${em}">✉ Message${vrai(j.notifMessage) ? point('Nouveau message non lu') : ''}</button>
