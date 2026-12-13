@@ -228,6 +228,14 @@
       return logoutOrigine.apply(this, arguments);
     };
 
+    // Préchargement : dès la connexion orga, l'univers se charge en arrière-plan
+    const loginOrgaOrigine = window.doLoginOrga;
+    window.doLoginOrga = async function () {
+      const r = await loginOrgaOrigine.apply(this, arguments);
+      if (state.role === 'orga') chargerDonnees().catch(() => {});
+      return r;
+    };
+
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
     window.ouvrirChronique = function (i) {
@@ -268,22 +276,23 @@
   //  DONNÉES
   // ════════════════════════════════════════════════════════
   function chargerDonnees(forcer) {
+    if (UV.enCours) return UV.enCours;          // un chargement est déjà en route : on l'attend
     if (UV.d && !forcer) return Promise.resolve(UV.d);
-    if (UV.enCours) return UV.enCours;
     UV.enCours = gs('getUnivers').then(r => {
       UV.enCours = null;
       if (!r || r.ok === false) throw new Error((r && r.msg) || 'Univers inaccessible.');
+      if (r.duree) console.log('[Univers] lecture du Sheet : ' + r.duree + ' ms');
       appliquerUnivers(r, true);
       return UV.d;
     }, e => { UV.enCours = null; throw e; });
     return UV.enCours;
   }
 
-  async function charger() {
+  async function charger(forcer) {
     $('uv-gauche').innerHTML = '<div class="uv-vide" style="padding:10px">Chargement de l\'univers…</div>';
     $('uv-fiche').innerHTML = '';
     try {
-      await chargerDonnees(true);
+      await chargerDonnees(forcer);
       rendreTout();
     } catch (e) {
       $('uv-gauche').innerHTML = `<div class="uv-vide" style="padding:10px;color:var(--red-blood)">${esc(e.message)}</div>`;
@@ -291,6 +300,7 @@
   }
 
   function appliquerUnivers(u, silencieux) {
+    UV.brut = u;
     UV.d = preparer(u);
     if (!UV.sel || (UV.sel.chemin && !UV.d.noeuds[UV.sel.chemin])) {
       UV.sel = UV.d.racines.length ? { chemin: UV.d.racines[0].chemin } : null;
@@ -571,7 +581,7 @@
     switch (act) {
       case 'retour': fermer(); return;
       case 'deconnexion': UV.quitter = true; logout(); return;
-      case 'actualiser': charger(); return;
+      case 'actualiser': charger(true); return;
       case 'plier':
         UV.ouverts.has(ch) ? UV.ouverts.delete(ch) : UV.ouverts.add(ch);
         rendreGauche();
@@ -636,12 +646,31 @@
     }
   }
 
-  // Appel serveur qui renvoie l'univers à jour
+  // Appel serveur. La réponse contient soit tout l'univers (après un renommage),
+  // soit seulement ce qui a changé : on l'intègre sans tout recharger.
+  const LISTE_PAR_ONGLET = { 'PNJ': 'pnj', 'Objets & indices': 'objets', 'Événements': 'evenements', 'Scènes': 'scenes' };
+
+  function integrer(r, onglet) {
+    if (r.univers) { appliquerUnivers(r.univers, true); return; }
+    const u = UV.brut;
+    if (!u) return;
+    if (r.element && LISTE_PAR_ONGLET[onglet]) {
+      const liste = u[LISTE_PAR_ONGLET[onglet]];
+      const i = liste.findIndex(x => x.id === r.element.id);
+      if (i >= 0) liste[i] = r.element; else liste.push(r.element);
+    }
+    if (r.lieu) u.lieux.push(r.lieu);
+    if (r.onglet && u.onglets.indexOf(r.onglet) === -1) u.onglets.push(r.onglet);
+    if (r.journal) u.journal.push(r.journal);
+    if (r.evenement) u.evenements.push(r.evenement);
+    appliquerUnivers(u, true);
+  }
+
   async function appel(fn, ...args) {
     try {
       const r = await gs(fn, ...args);
       if (r && r.ok) {
-        if (r.univers) appliquerUnivers(r.univers, true);
+        integrer(r, args[0]);
         return r;
       }
       showToast((r && r.msg) || 'Erreur.');
@@ -901,7 +930,7 @@
       $('uvp-reponse').value = '';
       $('uvp-fait').value = '';
       UV.panneauScene = '';
-      if (r.univers) appliquerUnivers(r.univers, true);
+      integrer(r);
       majPanneau();
       showToast('✦ Réponse envoyée');
     } catch (e) {
