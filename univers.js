@@ -14,6 +14,13 @@
   const ONGLET = { pnj: 'PNJ', objet: 'Objets & indices', evenement: 'Événements', scene: 'Scènes' };
   const NIV_MAX = 6;
 
+  // Liens utiles proposés par défaut dans chaque fiche personnage (3 emplacements)
+  const LIENS_UTILES_DEFAUT = [
+    { label: 'Règles de jeu de Lunaria', url: 'https://docs.google.com/document/d/1w0-00dpSyI1tNoQCZprNFoMHO1FWBst-cUOL0B2INQA/edit?usp=sharing' },
+    { label: 'Résumé des règles de Lunaria', url: 'https://docs.google.com/document/d/1np_0db0uoQiHDxw-LJrsm_6R9y7s5Iwfqu-mNYsIYQI/edit?usp=sharing' },
+    { label: 'Fiche personnage', url: '' }
+  ];
+
   // Types de lieux proposés dans le menu déroulant (classés par catégorie)
   const TYPES_LIEUX = [
     ['Agglomérations', ['Bourg', 'Campement', 'Cité', 'Forteresse', 'Hameau', 'Port', 'Quartier', 'Région', 'Royaume', 'Village', 'Ville']],
@@ -310,6 +317,7 @@
     };
 
     installerLiens();
+    installerLiensUtiles();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -1484,6 +1492,30 @@
       btn.disabled = false;
       btn.textContent = 'Enregistrer mes notes';
     }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  LIENS UTILES DE LA FICHE (règles, fiche personnage)
+  // ════════════════════════════════════════════════════════
+  function installerLiensUtiles() {
+    // Dans « Modifier BG » (orga) : les emplacements vides sont préremplis
+    const editOrigine = window.openEditFiche;
+    window.openEditFiche = function () {
+      editOrigine.apply(this, arguments);
+      LIENS_UTILES_DEFAUT.forEach((d, i) => {
+        const label = $('lu-label-' + (i + 1)), url = $('lu-url-' + (i + 1));
+        if (!label || !url) return;
+        if (!url.value.trim() && !label.value.trim()) { label.value = d.label; url.value = d.url; }
+        else if (!label.value.trim()) label.value = d.label;
+      });
+    };
+    // Sur la fiche : si aucun lien n'est encore enregistré, on montre les règles par défaut
+    const rendreOrigine = window.renderLiensUtiles;
+    window.renderLiensUtiles = function (str) {
+      if (String(str || '').trim()) return rendreOrigine.apply(this, arguments);
+      const defaut = LIENS_UTILES_DEFAUT.filter(d => d.url).map(d => d.label + '::' + d.url).join('|');
+      return rendreOrigine.call(this, defaut);
+    };
   }
 
   // ════════════════════════════════════════════════════════
