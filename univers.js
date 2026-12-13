@@ -80,9 +80,35 @@
 
   // ── STYLE ─────────────────────────────────────────────────
   const CSS = `
-  /* Fond parchemin : l'image garde la largeur du cadre et se répète vers le bas,
-     au lieu de grossir sur les pages longues (fiche avec récit et carnet) */
-  .parchment, .modal-box { background-size: 100% auto; background-repeat: repeat-y; background-position: center center; }
+  /* Fond parchemin (image 1241 × 1755 : bords déchirés, frise, entrelacs en haut à gauche
+     et en bas à droite, corne et épée en filigrane). Sur une page longue, l'image ne grossit plus :
+     - en haut : l'image à la largeur du cadre, qui se fond vers le bas (::after)
+     - en bas : la même image calée en bas, qui se fond vers le haut (fond du cadre)
+     - entre les deux : la couleur du papier, et les bords déchirés répétés (::before) */
+  .parchment {
+    container-type:inline-size;
+    background:
+      linear-gradient(to top, rgba(236,225,186,0) 0, rgba(236,225,186,0) 55cqw, #ece1ba 95cqw),
+      var(--bg-img) center bottom / 100% auto no-repeat,
+      #ece1ba;
+  }
+  .parchment::after {
+    content:''; position:absolute; top:0; left:0; right:0; bottom:auto; opacity:1; font-size:0;
+    width:auto; height:120cqw; max-height:100%; z-index:0; pointer-events:none;
+    background:var(--bg-img) center top / 100% auto no-repeat;
+    -webkit-mask-image:linear-gradient(to bottom, #000 60%, transparent 100%);
+    mask-image:linear-gradient(to bottom, #000 60%, transparent 100%);
+  }
+  .parchment::before {
+    content:''; top:0; left:0; right:0; bottom:0; opacity:1; font-size:0; line-height:0;
+    pointer-events:none; z-index:1; box-sizing:border-box;
+    border-style:solid; border-color:transparent;
+    border-width:4.43cqw 3.38cqw 3.87cqw 3.63cqw;
+    border-image-source:var(--bg-img); border-image-slice:55 42 48 45;
+    border-image-width:4.43cqw 3.38cqw 3.87cqw 3.63cqw;
+    border-image-repeat:stretch round;
+  }
+  .parchment > * { position:relative; z-index:2; }
   #univers-screen .uv-top { display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
   #univers-screen .uv-top input[type=text] { flex:1; min-width:200px; }
   .uv-titre { font-family:'Cinzel',serif; font-size:1.4rem; font-weight:700; letter-spacing:2px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
