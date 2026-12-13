@@ -224,6 +224,11 @@
   .uv-carnet-nom { font-weight:600; }
   .uv-souvenir { font-size:0.9rem; line-height:1.5; margin:2px 0 0 8px; white-space:pre-wrap; }
   .uv-souvenir-date { font-size:0.72rem; color:var(--ink-light); }
+  /* Pied de page (identique à la page Événements) */
+  .site-footer { position:relative; z-index:1; text-align:center; margin-top:36px; padding-bottom:10px; }
+  .footer-orga-link { font-family:'Cinzel',serif; font-size:0.75rem; letter-spacing:1px; color:#ffffff;
+    text-shadow:0 1px 3px rgba(0,0,0,0.6); cursor:pointer; border:none; background:none; transition:color 0.2s; text-decoration:none; }
+  .footer-orga-link:hover { color:#bae6fd; text-decoration:underline; }
   .uv-lien-origine { font-family:'Cinzel',serif; font-size:0.62rem; letter-spacing:1px; padding:1px 7px; border:1px solid var(--border); margin-left:6px; vertical-align:middle; }
   .uv-lien-desc { font-size:0.95rem; line-height:1.5; margin:6px 0; white-space:pre-wrap; }
   .uv-revele { margin:10px 0 16px; padding:10px 14px; border:1px dashed var(--border); }
@@ -339,6 +344,7 @@
     installerLiensUtiles();
     installerSavoirFaire();
     installerGestion();
+    installerPiedDePage();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -1513,6 +1519,27 @@
       btn.disabled = false;
       btn.textContent = 'Enregistrer mes notes';
     }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  PIED DE PAGE (mêmes liens que la page Événements)
+  // ════════════════════════════════════════════════════════
+  const LIENS_PIED = [
+    { texte: 'Mentions légales', url: 'https://www.xn--farie-csa.fr/mentions-l%C3%A9gales' },
+    { texte: 'Politique de confidentialité', url: 'https://www.xn--farie-csa.fr/politique-de-confidentialit%C3%A9' },
+    { texte: 'Règlement intérieur', url: 'https://drive.google.com/drive/u/3/folders/1iGpv6AXKf3uceEdWHBIi1Ag-pN7H-Zds' },
+    { texte: 'Charte', url: 'https://drive.google.com/drive/u/3/folders/1iGpv6AXKf3uceEdWHBIi1Ag-pN7H-Zds' },
+    { texte: 'Statuts', url: 'https://drive.google.com/drive/u/3/folders/1iGpv6AXKf3uceEdWHBIi1Ag-pN7H-Zds' }
+  ];
+
+  function installerPiedDePage() {
+    if (document.querySelector('#app > .site-footer')) return;
+    const pied = document.createElement('div');
+    pied.className = 'site-footer';
+    pied.innerHTML = LIENS_PIED.map(l =>
+      `<a class="footer-orga-link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.texte)}</a>`
+    ).join('<span class="footer-orga-link" style="margin:0 6px">-</span>');
+    $('app').appendChild(pied);
   }
 
   // ════════════════════════════════════════════════════════
