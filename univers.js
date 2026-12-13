@@ -338,6 +338,7 @@
     installerLiens();
     installerLiensUtiles();
     installerSavoirFaire();
+    installerGestion();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -1515,6 +1516,199 @@
   }
 
   // ════════════════════════════════════════════════════════
+  //  GESTION : comptes en pause, suppression de comptes et de personnages
+  // ════════════════════════════════════════════════════════
+  const vrai = v => v === true || ['1', 'true', 'vrai', 'oui'].indexOf(String(v == null ? '' : v).trim().toLowerCase()) !== -1;
+  const enPause = j => String(j && j.statutCompte || '').trim() === 'En pause';
+
+  function installerGestion() {
+    // Message clair à la connexion d'un compte en pause
+    const gsOrigine = window.gs;
+    window.gs = async function (fn) {
+      const r = await gsOrigine.apply(this, arguments);
+      if (fn === 'loginJoueur') UV.msgLogin = r && !r.ok ? r.msg : '';
+      return r;
+    };
+    const loginOrigine = window.doLoginJoueur;
+    window.doLoginJoueur = async function () {
+      UV.msgLogin = '';
+      const r = await loginOrigine.apply(this, arguments);
+      if (UV.msgLogin) showMsg('err-joueur', UV.msgLogin);
+      return r;
+    };
+
+    // Tableau des joueurs : drapeau rouge, pause, suppression
+    window.renderTableJoueurs = rendreTableJoueurs;
+    $('orga-joueurs-body').addEventListener('click', surClicJoueurs);
+
+    // Fiche : bouton de suppression du personnage (orga)
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-sm btn-danger';
+    btn.id = 'uv-suppr-perso';
+    btn.textContent = '🗑 Supprimer';
+    btn.style.display = 'none';
+    btn.addEventListener('click', supprimerPersoCourant);
+    document.querySelector('.fiche-header-right').appendChild(btn);
+    const renderOrigine = window.renderFiche;
+    window.renderFiche = function () {
+      renderOrigine.apply(this, arguments);
+      btn.style.display = estOrga() ? '' : 'none';
+    };
+
+    // Fenêtre de suppression d'un compte joueur
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.id = 'modal-suppr-joueur';
+    modal.innerHTML = `<div class="modal-box">
+      <button class="modal-close" onclick="closeModal('modal-suppr-joueur')">✕</button>
+      <div class="modal-title" style="color:var(--red-blood)">🗑 Supprimer définitivement un compte</div>
+      <div class="uv-desc" id="usj-texte"></div>
+      <div class="form-group"><label>Retapez l'e-mail du joueur</label><input type="email" id="usj-email" autocomplete="off"></div>
+      <div class="form-group"><label>Votre mot de passe orga</label><input type="password" id="usj-mdp" autocomplete="current-password"></div>
+      <button class="btn btn-danger btn-full" id="usj-ok">Supprimer définitivement</button>
+      <div class="msg-error" id="usj-err"></div>
+    </div>`;
+    document.body.appendChild(modal);
+    $('usj-ok').addEventListener('click', confirmerSuppressionJoueur);
+  }
+
+  function rendreTableJoueurs(list) {
+    const tbody = $('orga-joueurs-body');
+    if (!list || !list.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;font-style:italic;color:var(--ink-light);">Aucun joueur.</td></tr>';
+      return;
+    }
+    const point = titre => `<span class="pastille-chr pastille-chr-new" title="${titre}">●</span>`;
+    tbody.innerHTML = list.map(j => {
+      const nom = `${j.prenomJoueur || ''} ${j.nomJoueur || ''}`.trim();
+      const pause = enPause(j);
+      const em = esc(j.email);
+      return `<tr${pause ? ' style="background:rgba(139,26,26,0.08)"' : ''}>
+        <td>${pause ? `<span title="${esc(j.noteCompte || 'Compte en pause')}">🚩</span> ` : ''}${esc(nom)}${pause ? '<div class="uv-meta" style="color:var(--red-blood)">En pause' + (j.noteCompte ? ' — ' + esc(j.noteCompte) : '') + '</div>' : ''}</td>
+        <td>${em}</td>
+        <td>${j.nbPersos !== undefined ? esc(j.nbPersos) : '—'}</td>
+        <td style="font-size:0.8rem;color:var(--ink-light)">${esc(j.dateCreation || '—')}</td>
+        <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" data-j="voir" data-email="${em}">Voir persos${vrai(j.notifChronique) ? point('Nouvelle activité non lue dans la chronique') : ''}</button>
+          <button class="btn btn-sm btn-orga" style="display:inline-flex;align-items:center;gap:5px" data-j="message" data-email="${em}">✉ Message${vrai(j.notifMessage) ? point('Nouveau message non lu') : ''}</button>
+          <button class="btn btn-sm btn-ghost" data-j="mdp" data-email="${em}">🔑 Reset MDP</button>
+          <button class="btn btn-sm btn-ghost" data-j="pause" data-email="${em}">${pause ? '▶ Réactiver' : '🚩 Mettre en pause'}</button>
+          <button class="btn btn-sm btn-ghost" style="color:var(--red-blood)" data-j="suppr" data-email="${em}">🗑 Supprimer</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function surClicJoueurs(e) {
+    const b = e.target.closest('[data-j]');
+    if (!b) return;
+    const j = (state.allJoueurs || []).find(x => x.email === b.dataset.email);
+    if (!j) return;
+    const nom = `${j.prenomJoueur || ''} ${j.nomJoueur || ''}`.trim();
+    const act = b.dataset.j;
+    if (act === 'voir') orgaViewJoueur(j.email, j.nomJoueur, j.prenomJoueur);
+    else if (act === 'message') openChatOrga(j.email, nom);
+    else if (act === 'mdp') orgaResetMdp(j.email);
+    else if (act === 'pause') basculerPause(j, nom, b);
+    else if (act === 'suppr') ouvrirSuppressionJoueur(j, nom);
+  }
+
+  async function basculerPause(j, nom, btn) {
+    const pause = !enPause(j);
+    let note = null;
+    if (pause) {
+      note = prompt('Mettre en pause le compte de ' + nom + ' ?\n\n' +
+        '• Il ne pourra plus se connecter (son compte est conservé).\n' +
+        '• Ses personnages disparaissent des liens des autres joueurs.\n\n' +
+        'Motif (visible des orgas seulement) :', j.noteCompte || '');
+      if (note === null) return;
+    } else if (!confirm('Réactiver le compte de ' + nom + ' ?')) return;
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    try {
+      const r = await gs('changerStatutJoueur', j.email, pause, note);
+      if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
+      j.statutCompte = r.statut;
+      if (r.note !== undefined) j.noteCompte = r.note;
+      showToast(pause ? '🚩 Compte de ' + nom + ' en pause' : '✦ Compte de ' + nom + ' réactivé');
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+    } finally {
+      rendreTableJoueurs(state.allJoueurs);
+    }
+  }
+
+  function ouvrirSuppressionJoueur(j, nom) {
+    UV.supprJoueur = j;
+    $('usj-texte').innerHTML = `Vous allez supprimer <b>définitivement</b> le compte de <b>${esc(nom)}</b> (${esc(j.email)}) :
+      ses personnages, leurs chroniques, notes, liens et carnets, et ses messages.<br><br>
+      <b>C'est irréversible.</b> Pour simplement l'écarter, préférez « Mettre en pause ».`;
+    $('usj-email').value = '';
+    $('usj-mdp').value = '';
+    hideMsg('usj-err');
+    openModal('modal-suppr-joueur');
+  }
+
+  async function confirmerSuppressionJoueur() {
+    const j = UV.supprJoueur;
+    if (!j) return;
+    const email = $('usj-email').value.trim(), mdp = $('usj-mdp').value;
+    if (email.toLowerCase() !== String(j.email).toLowerCase()) { showMsg('usj-err', 'L\'e-mail retapé ne correspond pas.'); return; }
+    if (!mdp) { showMsg('usj-err', 'Indiquez votre mot de passe orga.'); return; }
+    const btn = $('usj-ok');
+    btn.disabled = true;
+    btn.textContent = 'Suppression…';
+    try {
+      const orgaEmail = state.orgaCreds && state.orgaCreds.email ? state.orgaCreds.email : '';
+      const r = await gs('supprimerJoueur', orgaEmail, mdp, j.email, email);
+      if (!r || !r.ok) { showMsg('usj-err', (r && r.msg) || 'Erreur.'); return; }
+      state.allJoueurs = state.allJoueurs.filter(x => x.email !== j.email);
+      delete state.cache.persosByEmail[String(j.email).toLowerCase()];
+      closeModal('modal-suppr-joueur');
+      rendreTableJoueurs(state.allJoueurs);
+      showToast('✦ Compte supprimé (' + r.persos + ' personnage' + (r.persos > 1 ? 's' : '') + ')');
+    } catch (e) {
+      showMsg('usj-err', 'Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Supprimer définitivement';
+      $('usj-mdp').value = '';
+    }
+  }
+
+  async function supprimerPersoCourant() {
+    const p = state.perso;
+    if (!p || !estOrga()) return;
+    const nom = p.nomPersonnage || '';
+    const tape = prompt('Supprimer définitivement « ' + nom + ' » ?\n\n' +
+      'Sa fiche, ses notes orga, ses chroniques, son carnet et tous les liens vers lui seront effacés.\n\n' +
+      'Pour confirmer, tapez le nom du personnage :');
+    if (tape === null) return;
+    if (tape.trim().toLowerCase() !== nom.trim().toLowerCase()) { showToast('Nom différent : rien n\'a été supprimé.'); return; }
+    const btn = $('uv-suppr-perso');
+    btn.disabled = true;
+    btn.textContent = 'Suppression…';
+    try {
+      const r = await gs('supprimerPersonnage', state.email, p.idPerso, tape);
+      if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
+      const cle = String(state.email).toLowerCase();
+      const garder = x => x.idPerso !== p.idPerso;
+      state.allPersos = (state.allPersos || []).filter(garder);
+      if (state.cache.persosByEmail[cle]) state.cache.persosByEmail[cle] = state.cache.persosByEmail[cle].filter(garder);
+      delete state.cache.fiches[p.idPerso];
+      const j = (state.allJoueurs || []).find(x => String(x.email).toLowerCase() === cle);
+      if (j && j.nbPersos) j.nbPersos = Number(j.nbPersos) - 1;
+      showToast('✦ « ' + nom + ' » supprimé');
+      orgaViewJoueur(state.email, state.nomJoueur, state.prenomJoueur);
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🗑 Supprimer';
+    }
+  }
+
+  // ════════════════════════════════════════════════════════
   //  SAVOIR-FAIRE : un nom + le lien vers le document (enregistrés « nom::lien »)
   // ════════════════════════════════════════════════════════
   function lireSF(valeur) {
@@ -1702,7 +1896,8 @@
         // on ignore les lignes vides du Sheet (sans identifiant, sans joueur ou sans nom)
         const id = String(p.idPerso || '').trim();
         if (!id || !String(em).trim() || !String(p.nomPersonnage || '').trim()) return;
-        if (id !== (state.perso && state.perso.idPerso)) pj.push({ v: 'PJ|' + id, t: p.nomPersonnage.trim() + ' — ' + nomJoueur(em) });
+        const jj = joueurs.find(x => String(x.email).toLowerCase() === String(em).toLowerCase());
+        if (id !== (state.perso && state.perso.idPerso)) pj.push({ v: 'PJ|' + id, t: p.nomPersonnage.trim() + ' — ' + nomJoueur(em) + (enPause(jj) ? ' 🚩 (en pause)' : '') });
       }));
       const pnj = (UV.d ? UV.d.pnj : []).map(p => ({ v: 'PNJ|' + p.id, t: p.nom + (p.etat && p.etat !== 'Présent' ? ' (' + p.etat + ')' : '') }));
       const opt = l => l.sort((a, b) => alpha(a.t, b.t)).map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
