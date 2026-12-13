@@ -214,7 +214,7 @@
         </div>
       </div>
       <div class="parchment">
-        <div class="uv-titre"><span>🗺 L'Univers</span>
+        <div class="uv-titre"><span>🗺 L'Univers <span id="uv-attente" class="uv-meta" style="font-family:'Crimson Text',serif;letter-spacing:0;font-weight:400"></span></span>
           <button class="btn btn-sm" data-act="grand-lieu">+ Nouveau grand lieu</button></div>
         <div class="uv-top">
           <input type="text" id="uv-recherche" placeholder="Rechercher un lieu, un PNJ, un objet, une scène…" autocomplete="off">
@@ -691,14 +691,16 @@
     rendreFiche();
   }
 
-  async function basculer(btn) {
-    const ev = UV.d.evenements.find(e => e.id === btn.dataset.id);
+  function basculer(btn) {
+    const ev = UV.brut.evenements.find(e => e.id === btn.dataset.id);
     if (!ev) return;
-    btn.disabled = true;
-    btn.textContent = 'Enregistrement…';
-    const r = await appel('majUnivers', ONGLET.evenement, ev.id, { 'Actif': !ev.actif });
-    if (r) { UV.flash = 'evenement-' + ev.id; rendreFiche(); showToast('✦ Univers mis à jour'); }
-    else { btn.disabled = false; rendreFiche(); }
+    const actif = !ev.actif;
+    enFile({ fn: 'majUnivers', args: [ONGLET.evenement, ev.id, { 'Actif': actif }], libelle: ev.nom, local: null });
+    ev.actif = actif;
+    ev.brut['Actif'] = actif ? 'TRUE' : 'FALSE';
+    UV.flash = 'evenement-' + ev.id;
+    appliquerUnivers(UV.brut, true);
+    if ($('univers-screen').style.display !== 'none') rendreFiche();
   }
 
   async function creerGrandLieu() {
@@ -847,37 +849,173 @@
     const sceneInconnue = defs.find(c => c.t === 'scene' && champs[c.k] && !UV.d.scenes.some(s => s.titre === champs[c.k]));
     if (sceneInconnue && !confirm('La scène « ' + champs[sceneInconnue.k] + ' » n\'existe pas encore. Enregistrer quand même ? (Vous pourrez la créer ensuite.)')) return;
 
-    const btn = $('uvf-ok');
-    btn.disabled = true;
-    btn.textContent = 'Enregistrement…';
-    let r = null;
-    try {
-      if (F.type === 'grand') {
-        r = await appel('modifierGrandLieu', F.noeud.chemin, champs);
-        if (r) UV.sel = { chemin: F.noeud.chemin };
-      } else if (F.type === 'lieu' && F.lieu) {
-        r = await appel('modifierLieu', F.lieu.id, champs, F.lieu.onglet);
-        if (r) { const l = UV.d.parId[F.lieu.id]; if (l) UV.sel = { chemin: l.chemin }; }
-      } else if (F.type === 'lieu') {
-        const p = F.parent;
-        r = await appel('creerLieu', p.onglet, p.lieu ? p.lieu.id : '', champs);
-        if (r) { const l = UV.d.parId[r.id]; if (l) { UV.sel = { chemin: l.chemin }; ouvrirAncetres(l.chemin); } }
-      } else if (F.item) {
-        r = await appel('majUnivers', ONGLET[F.type], F.item.id, champs);
-        if (r) UV.flash = F.type + '-' + F.item.id;
+    const op = preparerOperation(F, champs);
+    if (!op) return;          // problème détecté avant envoi (message déjà affiché)
+    op.local();               // affichage immédiat
+    closeModal('modal-univers');
+    appliquerUnivers(UV.brut, true);
+    if ($('univers-screen').style.display !== 'none') rendreTout();
+    enFile(op);
+  }
+
+  // ── ENREGISTREMENT EN ARRIÈRE-PLAN ────────────────────────
+  // L'appli affiche tout de suite le résultat, puis envoie au serveur dans l'ordre.
+  // En cas de refus, elle prévient et recharge l'univers tel qu'il est dans le Sheet.
+  function nouvelIdLocal(prefixe) {
+    const a = new Uint8Array(4);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    return prefixe + Array.from(a).map(x => ('0' + x.toString(16)).slice(-2)).join('');
+  }
+
+  function majAttente() {
+    const n = UV.enAttente || 0;
+    const el = $('uv-attente');
+    if (el) el.textContent = n ? '⏳ enregistrement… (' + n + ')' : '';
+  }
+
+  function enFile(op) {
+    UV.enAttente = (UV.enAttente || 0) + 1;
+    majAttente();
+    UV.file = (UV.file || Promise.resolve()).then(async () => {
+      let ok = false, msg = '';
+      try {
+        const r = await gs(op.fn, ...op.args);
+        ok = !!(r && r.ok);
+        msg = (r && r.msg) || '';
+      } catch (e) { msg = e.message; }
+      UV.enAttente--;
+      majAttente();
+      if (ok) {
+        if (!UV.enAttente) showToast('✦ Univers enregistré');
       } else {
-        r = await appel('creerElement', ONGLET[F.type], champs);
-        if (r) UV.flash = F.type + '-' + r.id;
+        showToast('⚠ Non enregistré (' + op.libelle + ') : ' + (msg || 'erreur') + '. Rechargement…');
+        try { await chargerDonnees(true); } catch (e) {}
+        if ($('univers-screen').style.display !== 'none') rendreTout();
       }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Enregistrer';
+    });
+  }
+
+  window.addEventListener('beforeunload', e => {
+    if (UV.enAttente) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // Construit un élément comme le fait le serveur (mêmes champs)
+  function elementLocal(type, brut) {
+    const v = k => String(brut[k] == null ? '' : brut[k]).trim();
+    if (type === 'pnj') return { id: v('id'), nom: v('Nom'), lieu: v('Lieu actuel'), etat: v('État'),
+      habitudes: v('Habitudes / emploi du temps'), description: v('Description visible'),
+      secret: v('Secret orga'), notes: v('Notes'), lien: v('Lien'), brut };
+    if (type === 'objet') return { id: v('id'), nom: v('Nom'), type: v('Type'), lieu: v('Lieu actuel'),
+      detenu: v('Détenu par'), visibilite: v('Visibilité'), condition: v('Trouvable si…'),
+      depose: v('Déposé par'), description: v('Description visible'), secret: v('Secret orga'), lien: v('Lien'), brut };
+    if (type === 'evenement') return { id: v('id'), nom: v('Événement'), actif: v('Actif').toUpperCase() === 'TRUE',
+      lieu: v('Lieu concerné'), depuis: v('Depuis le'), declenche: v('Déclenché par'),
+      courant: v('Qui est au courant'), notes: v('Notes'), lien: v('Lien'), brut };
+    const choix = [];
+    for (let i = 1; i <= 4; i++) {
+      const t = v('Choix ' + i), c = v('→ Scène ' + i);
+      if (t || c) choix.push({ texte: t, cible: c });
     }
-    if (r) {
-      closeModal('modal-univers');
-      if ($('univers-screen').style.display !== 'none') rendreTout();
-      showToast('✦ Univers mis à jour');
+    return { id: v('id'), lieu: v('Lieu'), titre: v('Titre'), texte: v('Texte pour le joueur'), choix,
+      condition: v('Disponible si…'), effets: v('Effets'), notes: v('Notes orga'), lien: v('Lien'), brut };
+  }
+
+  const LISTE = { pnj: 'pnj', objet: 'objets', evenement: 'evenements', scene: 'scenes' };
+  const COL_NOM = { pnj: 'Nom', objet: 'Nom', evenement: 'Événement', scene: 'Titre' };
+
+  function versBrut(champs) {
+    const b = {};
+    Object.keys(champs).forEach(k => {
+      b[k] = champs[k] === true ? 'TRUE' : champs[k] === false ? 'FALSE' : String(champs[k]);
+    });
+    return b;
+  }
+
+  // Prépare l'envoi et la mise à jour locale ; renvoie null si un problème est détecté
+  function preparerOperation(F, champs) {
+    const u = UV.brut;
+    const pareil = (a, b) => norm(a) === norm(b);
+
+    if (F.type === 'grand') {
+      const nom = F.noeud.chemin;
+      return { fn: 'modifierGrandLieu', args: [nom, champs], libelle: nom, local: () => {
+        u.grands = u.grands || [];
+        const g = { nom, description: champs['Description visible'], secret: champs['Secret orga'], notes: champs['Notes'], lien: champs['Lien'] };
+        const i = u.grands.findIndex(x => x.nom === nom);
+        if (i >= 0) u.grands[i] = g; else u.grands.push(g);
+        UV.sel = { chemin: nom };
+      } };
     }
+
+    if (F.type === 'lieu') {
+      const nom = champs['Nom'];
+      if (F.lieu) {
+        const l = F.lieu;
+        const parentCh = l.chemin.split(SEP).slice(0, -1).join(SEP);
+        const parent = UV.d.noeuds[parentCh];
+        if (parent && parent.enfants.some(c => c.lieu && c.lieu.id !== l.id && pareil(c.nom, nom))) {
+          showMsg('uvf-err', 'Un lieu « ' + nom + ' » existe déjà à cet endroit.'); return null;
+        }
+        return { fn: 'modifierLieu', args: [l.id, champs, l.onglet], libelle: nom, local: () => {
+          const nouveau = parentCh + SEP + nom;
+          if (nouveau !== l.chemin) renommerLocalement(u, l.chemin, nouveau);
+          const x = u.lieux.find(y => y.id === l.id);
+          Object.assign(x, { nom, description: champs['Description visible'], secret: champs['Secret orga'],
+            notes: champs['Notes'], lien: champs['Lien'] });
+          UV.sel = { chemin: x.chemin };
+        } };
+      }
+      const p = F.parent;
+      if (p.enfants.some(c => pareil(c.nom, nom))) {
+        showMsg('uvf-err', 'Un lieu « ' + nom + ' » existe déjà à cet endroit.'); return null;
+      }
+      const id = nouvelIdLocal('L_');
+      return { fn: 'creerLieu', args: [p.onglet, p.lieu ? p.lieu.id : '', champs, id], libelle: nom, local: () => {
+        const chemin = p.chemin + SEP + nom;
+        u.lieux.push({ id, chemin, onglet: p.onglet, niveau: p.lieu ? p.lieu.niveau + 1 : 1, nom,
+          description: champs['Description visible'] || '', secret: champs['Secret orga'] || '',
+          notes: champs['Notes'] || '', lien: champs['Lien'] || '' });
+        UV.sel = { chemin };
+        ouvrirAncetres(chemin);
+      } };
+    }
+
+    // PNJ, objets, événements, scènes
+    const type = F.type, liste = u[LISTE[type]], colNom = COL_NOM[type];
+    const nom = champs[colNom];
+    if ((type === 'pnj' || type === 'scene') &&
+        liste.some(x => (!F.item || x.id !== F.item.id) && pareil(type === 'pnj' ? x.nom : x.titre, nom))) {
+      showMsg('uvf-err', (type === 'pnj' ? 'Un PNJ' : 'Une scène') + ' porte déjà le nom « ' + nom + ' ».'); return null;
+    }
+    if (F.item) {
+      const item = F.item;
+      const ancien = type === 'scene' ? item.titre : item.nom;
+      return { fn: 'majUnivers', args: [ONGLET[type], item.id, champs], libelle: nom, local: () => {
+        const brut = Object.assign({}, item.brut, versBrut(champs), { id: item.id });
+        const i = liste.findIndex(x => x.id === item.id);
+        liste[i] = elementLocal(type, brut);
+        // renommages reportés, comme sur le serveur
+        if (ancien && nom && ancien !== nom) {
+          if (type === 'pnj') u.objets.forEach(o => {
+            if (o.detenu === ancien) { o.detenu = nom; o.brut['Détenu par'] = nom; }
+          });
+          if (type === 'scene') {
+            u.scenes.forEach(sc => {
+              sc.choix.forEach(c => { if (c.cible === ancien) c.cible = nom; });
+              [1, 2, 3, 4].forEach(k => { if (sc.brut['→ Scène ' + k] === ancien) sc.brut['→ Scène ' + k] = nom; });
+            });
+            u.journal.forEach(j => { if (j.scene === ancien) j.scene = nom; });
+          }
+        }
+        UV.flash = type + '-' + item.id;
+      } };
+    }
+    const prefixe = { pnj: 'N_', objet: 'O_', evenement: 'E_', scene: 'S_' }[type];
+    const id = nouvelIdLocal(prefixe);
+    return { fn: 'creerElement', args: [ONGLET[type], champs, id], libelle: nom, local: () => {
+      liste.push(elementLocal(type, Object.assign({ id }, versBrut(champs))));
+      UV.flash = type + '-' + id;
+    } };
   }
 
   // ════════════════════════════════════════════════════════
@@ -1029,7 +1167,7 @@
       return;
     }
     if (act === 'p-scene-retirer') { UV.panneauScene = ''; majPanneau(); return; }
-    if (act === 'basculer') { await basculer(el); majPanneau(); return; }
+    if (act === 'basculer') { basculer(el); majPanneau(); return; }
     if (act === 'editer') { formElement(el.dataset.type, trouver(el.dataset.type, el.dataset.id), null); return; }
     if (act === 'voir') {
       const x = trouver(el.dataset.type, el.dataset.id);
