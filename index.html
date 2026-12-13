@@ -2219,6 +2219,12 @@ async function openChatOrga(emailJoueur, nomComplet) {
   hideMsg('ok-chat-orga');
   document.getElementById('chat-orga-historique').innerHTML = '<div style="font-style:italic;color:var(--ink-light);font-size:0.9rem;">Chargement…</div>';
   openModal('modal-chat-orga');
+  const jObj = (state.allJoueurs || []).find(j => String(j.email || '').trim().toLowerCase() === String(emailJoueur || '').trim().toLowerCase());
+  if (jObj && jObj.notifMessage) {
+    jObj.notifMessage = false;
+    renderTableJoueurs(state.allJoueurs);
+    gs('clearNotifMessageOrga', emailJoueur);
+  }
   try {
     const res = await gs('getMessagesJoueur', emailJoueur);
     renderBullesMessages('chat-orga-historique', res && res.messages ? res.messages : []);
@@ -2288,7 +2294,7 @@ function renderTableJoueurs(list) {
         <td style="font-size:0.8rem;color:var(--ink-light)">${j.dateCreation || '—'}</td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" onclick="orgaViewJoueur('${j.email}','${j.nomJoueur}','${j.prenomJoueur}')">Voir persos${pastille}</button>
-          <button class="btn btn-sm btn-orga" onclick="openChatOrga('${j.email}','${nomComplet.replace(/'/g, "\\'")}')">✉ Message</button>
+          <button class="btn btn-sm btn-orga" style="display:inline-flex;align-items:center;gap:5px" onclick="openChatOrga('${j.email}','${nomComplet.replace(/'/g, "\\'")}')">✉ Message${j.notifMessage ? '<span class="pastille-chr pastille-chr-new" title="Nouveau message non lu">●</span>' : ''}</button>
           <button class="btn btn-sm btn-ghost" onclick="orgaResetMdp('${j.email}')">🔑 Reset MDP</button>
         </td>
       </tr>
