@@ -2502,11 +2502,6 @@ window.addEventListener('popstate', () => {
 // ── INIT ─────────────────────────────────────────────────────
 window.addEventListener('load', () => {
   pushNavState('init');
-  gs('getConfig').then(cfg => {
-    if (cfg && cfg.nomAsso) {
-      document.getElementById('login-subtitle-text').textContent = cfg.nomAsso;
-    }
-  });
 });
 </script>
   <script src="univers.js"></script>
