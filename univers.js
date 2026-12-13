@@ -16,20 +16,20 @@
 
   // Types de lieux proposés dans le menu déroulant (classés par catégorie)
   const TYPES_LIEUX = [
-    ['Agglomérations', ['Royaume', 'Région', 'Cité', 'Ville', 'Bourg', 'Village', 'Hameau', 'Port', 'Forteresse', 'Campement', 'Quartier']],
-    ['Habitations', ['Maison', 'Demeure', 'Manoir', 'Château', 'Palais', 'Ferme', 'Chaumière', 'Hutte', 'Ruines']],
-    ['Boire, manger, dormir', ['Taverne', 'Auberge', 'Relais', 'Gargote', 'Cuisine']],
-    ['Commerce et artisanat', ['Marché', 'Magasin', 'Échoppe', 'Comptoir', 'Entrepôt', 'Docks', 'Forge', 'Atelier', 'Moulin', 'Tannerie', 'Brasserie', 'Banque', 'Marché noir']],
-    ['Culte et savoir', ['Temple', 'Église', 'Chapelle', 'Sanctuaire', 'Monastère', 'Autel', 'Bibliothèque', 'Académie', 'Tour de mage', 'Observatoire', 'Laboratoire']],
-    ['Pouvoir et ordre', ['Hôtel de ville', 'Salle du trône', 'Tribunal', 'Caserne', 'Poste de garde', 'Prison', 'Remparts', 'Porte', 'Tour de guet', 'Arène']],
-    ['Lieux publics', ['Place', 'Rue', 'Ruelle', 'Pont', 'Jardin', 'Fontaine', 'Bains', 'Théâtre', 'Hospice', 'Écurie', 'Cimetière', 'Égouts']],
-    ['Lieux cachés', ['Repaire', 'Planque', 'Tripot', 'Passage secret', 'Catacombes', 'Crypte', 'Tombeau', 'Donjon', 'Cachot']],
-    ['Pièces', ['Salle', 'Chambre', 'Cave', 'Grenier', 'Cour', 'Bureau', 'Réserve']],
-    ['Eau', ['Mer', 'Océan', 'Lac', 'Étang', 'Rivière', 'Fleuve', 'Marais', 'Source', 'Cascade', 'Île', 'Plage', 'Côte', 'Crique', 'Récif', 'Gué']],
-    ['Terre', ['Forêt', 'Bois', 'Clairière', 'Plaine', 'Prairie', 'Lande', 'Champs', 'Colline', 'Montagne', 'Col', 'Vallée', 'Gorge', 'Falaise', 'Désert', 'Steppe', 'Toundra', 'Glacier', 'Volcan']],
-    ['Sous terre', ['Grotte', 'Caverne', 'Mine', 'Carrière', 'Gouffre', 'Galerie']],
-    ['Routes', ['Route', 'Chemin', 'Sentier', 'Carrefour', 'Frontière']],
-    ['Mystique', ['Cercle de pierres', 'Tertre', 'Portail', 'Faille', 'Lieu maudit', 'Lieu sacré', 'Autre plan']]
+    ['Agglomérations', ['Bourg', 'Camp', 'Campement', 'Cité', 'Forteresse', 'Fortin', 'Hameau', 'Lieu-dit', 'Port', 'Quartier', 'Région', 'Royaume', 'Village', 'Ville']],
+    ['Habitations', ['Château', 'Chaumière', 'Demeure', 'Ferme', 'Grange', 'Hangar', 'Hutte', 'Maison', 'Manoir', 'Palais', 'Ruines']],
+    ['Boire, manger, dormir', ['Auberge', 'Cuisine', 'Gargote', 'Relais', 'Taverne']],
+    ['Commerce et artisanat', ['Atelier', 'Banque', 'Brasserie', 'Comptoir', 'Docks', 'Échoppe', 'Entrepôt', 'Forge', 'Magasin', 'Marché', 'Marché noir', 'Moulin', 'Tannerie']],
+    ['Culte et savoir', ['Académie', 'Autel', 'Bibliothèque', 'Chapelle', 'Laboratoire', 'Musée', 'Observatoire', 'Orygium', 'Salle d\'étude', 'Sanctuaire', 'Temple']],
+    ['Pouvoir et ordre', ['Arène', 'Caserne', 'Hôtel de ville', 'Porte', 'Poste de garde', 'Prison', 'Remparts', 'Salle du trône', 'Tour de guet', 'Tribunal']],
+    ['Lieux publics', ['Bains', 'Cimetière', 'Écurie', 'Égouts', 'Fontaine', 'Hospice', 'Jardin', 'Place', 'Pont', 'Rue', 'Ruelle', 'Théâtre']],
+    ['Lieux cachés', ['Cachot', 'Catacombes', 'Crypte', 'Donjon', 'Passage secret', 'Planque', 'Repaire', 'Tombeau', 'Tripot']],
+    ['Pièces', ['Bureau', 'Cave', 'Chambre', 'Cour', 'Cuisine', 'Grenier', 'Réserve', 'Salle', 'Salle de réception', 'Salon']],
+    ['Eau', ['Cascade', 'Côte', 'Crique', 'Étang', 'Fleuve', 'Gué', 'Île', 'Lac', 'Marais', 'Mer', 'Océan', 'Plage', 'Récif', 'Rivière', 'Source']],
+    ['Terre', ['Bois', 'Champs', 'Clairière', 'Col', 'Colline', 'Désert', 'Falaise', 'Forêt', 'Glacier', 'Gorge', 'Lande', 'Montagne', 'Plaine', 'Prairie', 'Steppe', 'Toundra', 'Vallée', 'Volcan']],
+    ['Sous terre', ['Carrière', 'Caverne', 'Galerie', 'Gouffre', 'Grotte', 'Mine']],
+    ['Routes', ['Carrefour', 'Chemin', 'Frontière', 'Route', 'Sentier']],
+    ['Mystique', ['Autre plan', 'Cercle de pierres', 'Faille', 'Lieu maudit', 'Lieu sacré', 'Portail', 'Tertre']]
   ];
 
   const UV = {
