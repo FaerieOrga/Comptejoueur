@@ -80,6 +80,9 @@
 
   // ── STYLE ─────────────────────────────────────────────────
   const CSS = `
+  /* Fond parchemin : l'image garde la largeur du cadre et se répète vers le bas,
+     au lieu de grossir sur les pages longues (fiche avec récit et carnet) */
+  .parchment, .modal-box { background-size: 100% auto; background-repeat: repeat-y; background-position: center center; }
   #univers-screen .uv-top { display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
   #univers-screen .uv-top input[type=text] { flex:1; min-width:200px; }
   .uv-titre { font-family:'Cinzel',serif; font-size:1.4rem; font-weight:700; letter-spacing:2px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
