@@ -43,6 +43,12 @@
       { k: 'Notes', t: 'area' },
       { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
+    grand: { titre: 'grand lieu', champs: [
+      { k: 'Description visible', t: 'area' },
+      { k: 'Secret orga', t: 'area' },
+      { k: 'Notes', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
+    ] },
     pnj: { titre: 'PNJ', champs: [
       { k: 'Nom', req: 1 }, { k: 'État', t: 'select', o: ETATS },
       { k: 'Lieu actuel', t: 'lieu', large: 1 },
@@ -373,7 +379,8 @@
     };
     const racine = nom => {
       if (!d.noeuds[nom]) {
-        d.noeuds[nom] = { chemin: nom, nom: nom, racine: true, enfants: [], lieu: null, onglet: nom };
+        const g = (r.grands || []).find(x => x.nom === nom) || { nom: nom, description: '', secret: '', notes: '', lien: '' };
+        d.noeuds[nom] = { chemin: nom, nom: nom, racine: true, enfants: [], lieu: null, onglet: nom, info: g };
         d.racines.push(d.noeuds[nom]);
       }
     };
@@ -431,7 +438,8 @@
 
   function rendreListes() {
     if (!UV.d) return;
-    $('uv-chemins').innerHTML = UV.d.lieux.map(l => `<option value="${esc(l.chemin)}">`).join('');
+    $('uv-chemins').innerHTML = UV.d.racines.map(n => `<option value="${esc(n.chemin)}">`).join('') +
+      UV.d.lieux.map(l => `<option value="${esc(l.chemin)}">`).join('');
     $('uv-noms').innerHTML = UV.d.pnj.map(p => `<option value="${esc(p.nom)}">`).join('');
     $('uv-scenes').innerHTML = UV.d.scenes.map(s => `<option value="${esc(s.titre)}">`).join('');
     $('uv-objets').innerHTML = UV.d.objets.map(o => `<option value="${esc(o.nom)}">`).join('');
@@ -477,6 +485,7 @@
     if (!n) { f.innerHTML = '<div class="uv-vide">Choisissez un lieu dans l\'arbre.</div>'; return; }
 
     const ch = n.chemin, l = n.lieu, d = UV.d;
+    const info = l || n.info || {};
     const parts = ch.split(SEP);
     const fil = parts.slice(0, -1).map((p, i) =>
       `<a data-act="lieu" data-ch="${esc(parts.slice(0, i + 1).join(SEP))}">${esc(p)}</a>`).join(' › ');
@@ -485,11 +494,12 @@
     let h = fil ? `<div class="uv-fil">${fil} ›</div>` : '';
     h += `<div class="uv-entete"><div><div class="uv-h1">${esc(n.nom)}</div>
       <div class="uv-sous-titre">${l ? 'Niveau ' + l.niveau + ' · ' + esc(l.onglet) : 'Grand lieu (onglet du Sheet)'}</div></div>
-      ${l ? `<button class="btn btn-sm" data-act="editer-lieu" data-id="${esc(l.id)}">✏ Modifier ce lieu</button>` : ''}</div>`;
-    if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
-    if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
-    if (l && l.notes) h += `<div class="uv-notes">📝 ${esc(l.notes)}</div>`;
-    if (l) h += lienDoc(l.lien);
+      ${l ? `<button class="btn btn-sm" data-act="editer-lieu" data-id="${esc(l.id)}">✏ Modifier ce lieu</button>`
+          : `<button class="btn btn-sm" data-act="editer-grand" data-ch="${esc(ch)}">✏ Modifier ce grand lieu</button>`}</div>`;
+    if (info.description) h += `<div class="uv-desc">${esc(info.description)}</div>`;
+    if (info.secret) h += `<div class="uv-secret">🔒 ${esc(info.secret)}</div>`;
+    if (info.notes) h += `<div class="uv-notes">📝 ${esc(info.notes)}</div>`;
+    h += lienDoc(info.lien);
 
     h += section(`Lieux à l'intérieur (${n.enfants.length})`,
       peutAjouterLieu ? `<button class="uv-plus" data-act="creer-lieu" data-ch="${esc(ch)}">+ Ajouter un lieu</button>` : '');
@@ -504,9 +514,9 @@
     const sc  = d.scenes.filter(s => dansLieu(s.lieu, ch, inclure));
     const jr  = d.journal.filter(j => dansLieu(j.lieu, ch, inclure)).slice(-15).reverse();
     const vide = n.racine && !inclure
-      ? '<div class="uv-vide">Cochez « Inclure les sous-lieux » pour tout voir dans ce grand lieu.</div>'
+      ? '<div class="uv-vide">Rien directement ici. Cochez « Inclure les sous-lieux » pour tout voir dans ce grand lieu.</div>'
       : '<div class="uv-vide">Rien ici.</div>';
-    const plus = type => l ? `<button class="uv-plus" data-act="creer" data-type="${type}" data-ch="${esc(ch)}">+ Ajouter</button>` : '';
+    const plus = type => `<button class="uv-plus" data-act="creer" data-type="${type}" data-ch="${esc(ch)}">+ Ajouter</button>`;
 
     h += section(`Personnages présents (${pnj.length})`, plus('pnj')) + (pnj.map(cartePnj).join('') || vide);
     h += section(`Objets & indices (${obj.length})`, plus('objet')) + (obj.map(carteObjet).join('') || vide);
@@ -654,6 +664,7 @@
       case 'grand-lieu': creerGrandLieu(); return;
       case 'creer-lieu': formLieu(null, ch); return;
       case 'editer-lieu': formLieu(UV.d.parId[el.dataset.id], null); return;
+      case 'editer-grand': formGrand(UV.d.noeuds[ch]); return;
       case 'creer': formElement(el.dataset.type, null, ch); return;
       case 'editer': formElement(el.dataset.type, trouver(el.dataset.type, el.dataset.id), null); return;
       case 'form-fermer': closeModal('modal-univers'); return;
@@ -720,6 +731,11 @@
       if (i >= 0) u.lieux[i] = r.lieu; else u.lieux.push(r.lieu);
     }
     if (r.onglet && u.onglets.indexOf(r.onglet) === -1) u.onglets.push(r.onglet);
+    if (r.grand) {
+      u.grands = u.grands || [];
+      const i = u.grands.findIndex(g => g.nom === r.grand.nom);
+      if (i >= 0) u.grands[i] = r.grand; else u.grands.push(r.grand);
+    }
     if (r.journal) u.journal.push(r.journal);
     if (r.evenement) u.evenements.push(r.evenement);
     appliquerUnivers(u, true);
@@ -764,6 +780,14 @@
       : {};
     ouvrirForm(lieu ? '✏ Modifier le lieu' : '+ Nouveau lieu',
       lieu ? lieu.chemin : 'Dans : ' + parent.chemin, FORMS.lieu.champs, valeurs);
+  }
+
+  function formGrand(n) {
+    if (!n) return;
+    UV.form = { type: 'grand', noeud: n };
+    const g = n.info || {};
+    ouvrirForm('✏ Modifier le grand lieu : ' + n.nom, 'Visible dans l\'onglet « Grands lieux » du Sheet', FORMS.grand.champs,
+      { 'Description visible': g.description, 'Secret orga': g.secret, 'Notes': g.notes, 'Lien': g.lien });
   }
 
   function formElement(type, item, cheminPrerempli) {
@@ -811,7 +835,7 @@
       champs[el.dataset.champ] = el.type === 'checkbox' ? el.checked : el.value.trim();
     });
 
-    const defs = F.type === 'lieu' ? FORMS.lieu.champs : FORMS[F.type].champs;
+    const defs = FORMS[F.type].champs;
     const manquant = defs.find(c => c.req && !champs[c.k]);
     if (manquant) { showMsg('uvf-err', 'Le champ « ' + manquant.k + ' » est obligatoire.'); return; }
     if (champs['Lien'] && !/^https?:\/\//i.test(champs['Lien'])) {
@@ -828,7 +852,10 @@
     btn.textContent = 'Enregistrement…';
     let r = null;
     try {
-      if (F.type === 'lieu' && F.lieu) {
+      if (F.type === 'grand') {
+        r = await appel('modifierGrandLieu', F.noeud.chemin, champs);
+        if (r) UV.sel = { chemin: F.noeud.chemin };
+      } else if (F.type === 'lieu' && F.lieu) {
         r = await appel('modifierLieu', F.lieu.id, champs, F.lieu.onglet);
         if (r) { const l = UV.d.parId[F.lieu.id]; if (l) UV.sel = { chemin: l.chemin }; }
       } else if (F.type === 'lieu') {
@@ -925,7 +952,7 @@
       $('uvp-revele').innerHTML = '';
       return;
     }
-    const l = n.lieu, d = UV.d;
+    const l = n.lieu || n.info, d = UV.d;
     const pnj = d.pnj.filter(p => p.lieu === ch);
     const obj = d.objets.filter(o => o.lieu === ch);
     const ev  = d.evenements.filter(e => e.lieu === ch);
@@ -1024,7 +1051,8 @@
 
   async function envoyerReponse(btn) {
     const ch = $('uvp-lieu').value.trim();
-    const lieu = UV.d && UV.d.noeuds[ch] && UV.d.noeuds[ch].lieu;
+    const noeud = UV.d && UV.d.noeuds[ch];
+    const lieu = noeud && (noeud.lieu || Object.assign({ id: '', chemin: ch }, noeud.info));
     const reponse = $('uvp-reponse').value.trim();
     if (!lieu || !reponse) { showToast('Choisis un lieu de la liste et écris une réponse.'); return; }
 
