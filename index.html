@@ -1281,8 +1281,8 @@ const state = {
   chroniques:       [],
   currentChronique: null,
   editLienIndex:    -1,
-  allJoueurs:       [],
-  cibleMessageOrga: null,
+  notifMessageJoueur: false,
+  cibleMessageOrga:   null,
   cache: {
     persosByEmail: {},
     fiches: {}
@@ -1406,6 +1406,8 @@ async function doLoginJoueur() {
       state.email        = r.email;
       state.nomJoueur    = r.nomJoueur;
       state.prenomJoueur = r.prenomJoueur;
+      state.notifMessageJoueur = Boolean(r.notifMessageJoueur);
+      updateChatNotifJoueur();
       if (Array.isArray(r.personnages)) {
         state.cache.persosByEmail[r.email.toLowerCase()] = r.personnages;
       }
@@ -1414,6 +1416,24 @@ async function doLoginJoueur() {
       await loadDashboard();
     } else {
       showMsg('err-joueur', 'Email ou mot de passe incorrect.');
+    }
+  });
+}
+
+  function updateChatNotifJoueur() {
+  const show = (state.role === 'joueur') && Boolean(state.notifMessageJoueur);
+  ['btn-dashboard-chat', 'btn-fiche-chat'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.style.display = btn.style.display;
+    let dot = btn.querySelector('.chat-notif-dot');
+    if (show && !dot) {
+      dot = document.createElement('span');
+      dot.className = 'chat-notif-dot';
+      dot.style.cssText = 'display:inline-block;width:8px;height:8px;border-radius:50%;background:#e6392f;margin-left:6px;vertical-align:middle;';
+      btn.appendChild(dot);
+    } else if (!show && dot) {
+      dot.remove();
     }
   });
 }
@@ -2189,6 +2209,11 @@ async function openChat() {
   hideMsg('err-chat'); hideMsg('ok-chat');
   document.getElementById('chat-historique').innerHTML = '<div style="font-style:italic;color:var(--ink-light);font-size:0.9rem;">Chargement des messages…</div>';
   openModal('modal-chat');
+  if (state.role === 'joueur' && state.notifMessageJoueur) {
+    state.notifMessageJoueur = false;
+    updateChatNotifJoueur();
+    gs('clearNotifMessageJoueur', state.email);
+  }
   try {
     const res = await gs('getMessagesJoueur', state.email);
     renderBullesMessages('chat-historique', res && res.messages ? res.messages : []);
