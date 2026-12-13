@@ -73,6 +73,7 @@
       { k: 'Lieu actuel', t: 'lieu', large: 1 },
       { k: 'Habitudes / emploi du temps', large: 1, ph: 'ex : matin au marché, soir à la Taverne 1' },
       { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }, { k: 'Notes', t: 'area' },
+      { k: 'Photo', large: 1, ph: 'Adresse de la photo (Google Drive ou autre)' },
       { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     objet: { titre: 'objet ou indice', champs: [
@@ -201,6 +202,8 @@
   .uv-carnet-nom { font-weight:600; }
   .uv-souvenir { font-size:0.9rem; line-height:1.5; margin:2px 0 0 8px; white-space:pre-wrap; }
   .uv-souvenir-date { font-size:0.72rem; color:var(--ink-light); }
+  .uv-lien-origine { font-family:'Cinzel',serif; font-size:0.62rem; letter-spacing:1px; padding:1px 7px; border:1px solid var(--border); margin-left:6px; vertical-align:middle; }
+  .uv-lien-desc { font-size:0.95rem; line-height:1.5; margin:6px 0; white-space:pre-wrap; }
   .uv-revele { margin:10px 0 16px; padding:10px 14px; border:1px dashed var(--border); }
   .uv-revele label { display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-family:'Crimson Text',serif; font-size:0.95rem; margin:3px 0; color:var(--ink); }
   .uv-revele input[type=checkbox] { width:auto; }
@@ -305,6 +308,8 @@
       if (state.role === 'orga') chargerDonnees().catch(() => {});
       return r;
     };
+
+    installerLiens();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -589,7 +594,8 @@
 
   function cartePnj(p) {
     const porte = UV.d.objets.filter(o => o.detenu && norm(o.detenu) === norm(p.nom));
-    return `<div class="uv-carte" id="uv-pnj-${esc(p.id)}">
+    const photo = p.photo ? `<img src="${esc(formatDriveImgUrl(p.photo))}" alt="" style="float:right;width:64px;height:80px;object-fit:cover;border:1px solid var(--border);margin:0 0 6px 10px">` : '';
+    return `<div class="uv-carte" id="uv-pnj-${esc(p.id)}">${photo}
       <div class="uv-carte-titre">👤 ${esc(p.nom)} ${p.etat ? `<span class="uv-badge ${classeEtat(p.etat)}">${esc(p.etat)}</span>` : ''}${boutonEditer('pnj', p.id)}</div>
       ${ailleurs(p.lieu)}
       ${p.description ? `<div class="uv-desc">${esc(p.description)}</div>` : ''}
@@ -937,7 +943,7 @@
     const v = k => String(brut[k] == null ? '' : brut[k]).trim();
     if (type === 'pnj') return { id: v('id'), nom: v('Nom'), lieu: v('Lieu actuel'), etat: v('État'),
       habitudes: v('Habitudes / emploi du temps'), description: v('Description visible'),
-      secret: v('Secret orga'), notes: v('Notes'), lien: v('Lien'), brut };
+      secret: v('Secret orga'), notes: v('Notes'), lien: v('Lien'), photo: v('Photo'), brut };
     if (type === 'objet') return { id: v('id'), nom: v('Nom'), type: v('Type'), lieu: v('Lieu actuel'),
       detenu: v('Détenu par'), visibilite: v('Visibilité'), condition: v('Trouvable si…'),
       depose: v('Déposé par'), description: v('Description visible'), secret: v('Secret orga'), lien: v('Lien'), brut };
@@ -1478,6 +1484,197 @@
       btn.disabled = false;
       btn.textContent = 'Enregistrer mes notes';
     }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  LIENS ENTRE PERSONNAGES (onglet « Les Liens » de la fiche)
+  // ════════════════════════════════════════════════════════
+  function installerLiens() {
+    // Champs ajoutés à la fenêtre « Nouveau lien »
+    const typeGroupe = $('l-type').closest('.form-group');
+    const desc = document.createElement('div');
+    desc.className = 'form-group';
+    desc.innerHTML = '<label>Courte description</label><textarea id="l-desc" style="min-height:70px" placeholder="Qui est-ce, en quelques mots"></textarea>';
+    typeGroupe.parentNode.insertBefore(desc, typeGroupe.nextSibling);
+
+    const choix = document.createElement('div');
+    choix.id = 'ul-choix';
+    choix.className = 'form-group';
+    choix.innerHTML = `<label>Personnage existant (orga)</label>
+      <select id="ul-select"><option value="">— Saisie libre —</option></select>
+      <div class="uv-meta" style="margin-top:4px">Choisir un PJ ou un PNJ remplit la fiche du lien. Vous pouvez ensuite tout modifier.</div>`;
+    const premier = $('l-nom-perso').closest('.form-group');
+    premier.parentNode.insertBefore(choix, premier);
+
+    const recip = document.createElement('div');
+    recip.id = 'ul-recip';
+    recip.className = 'form-group';
+    recip.style.display = 'none';
+    recip.innerHTML = `<label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-family:'Crimson Text',serif;font-size:1rem;color:var(--ink)">
+        <input type="checkbox" id="ul-recip-check" style="width:auto"> <span id="ul-recip-texte">Ajouter aussi ce lien dans la fiche de l'autre personnage</span></label>
+      <input type="text" id="ul-recip-type" placeholder="Type de lien vu par l'autre personnage (par défaut : le même)" style="margin-top:6px">`;
+    $('btn-save-lien').parentNode.insertBefore(recip, $('btn-save-lien'));
+
+    $('ul-select').addEventListener('change', choisirPersonnageLie);
+
+    const ajoutOrigine = window.openAddLien, editOrigine = window.openEditLien;
+    window.openAddLien = function () {
+      ajoutOrigine.apply(this, arguments);
+      UV.lienRef = { refType: '', refId: '' };
+      $('l-desc').value = '';
+      preparerChoix(false);
+    };
+    window.openEditLien = function (i) {
+      editOrigine.apply(this, arguments);
+      const l = state.liens[i] || {};
+      UV.lienRef = { refType: l.refType || '', refId: l.refId || '' };
+      $('l-desc').value = l.descriptionLie || '';
+      preparerChoix(true);
+    };
+    window.saveLienJoueur = enregistrerLien;
+    window.renderLiens = rendreLiens;
+  }
+
+  // Menu déroulant : tous les PJ (sauf celui-ci) et tous les PNJ de l'univers
+  async function preparerChoix(edition) {
+    const orga = estOrga();
+    $('ul-choix').style.display = orga ? '' : 'none';
+    $('ul-recip').style.display = 'none';
+    $('ul-recip-check').checked = false;
+    $('ul-recip-type').value = '';
+    if (!orga) return;
+    const sel = $('ul-select');
+    const remplir = () => {
+      const joueurs = state.allJoueurs || [];
+      const nomJoueur = em => {
+        const j = joueurs.find(x => String(x.email).toLowerCase() === String(em).toLowerCase());
+        return j ? (j.prenomJoueur + ' ' + j.nomJoueur).trim() : em;
+      };
+      const pj = [];
+      Object.keys(state.cache.persosByEmail || {}).forEach(em => (state.cache.persosByEmail[em] || []).forEach(p => {
+        if (p.idPerso !== (state.perso && state.perso.idPerso)) pj.push({ v: 'PJ|' + p.idPerso, t: (p.nomPersonnage || '(sans nom)') + ' — ' + nomJoueur(em) });
+      }));
+      const pnj = (UV.d ? UV.d.pnj : []).map(p => ({ v: 'PNJ|' + p.id, t: p.nom + (p.etat && p.etat !== 'Présent' ? ' (' + p.etat + ')' : '') }));
+      const opt = l => l.sort((a, b) => alpha(a.t, b.t)).map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
+      const actuel = UV.lienRef && UV.lienRef.refType ? UV.lienRef.refType + '|' + UV.lienRef.refId : '';
+      sel.innerHTML = '<option value="">— Saisie libre —</option>' +
+        (pj.length ? `<optgroup label="Personnages joueurs">${opt(pj)}</optgroup>` : '') +
+        (pnj.length ? `<optgroup label="PNJ de l'univers">${opt(pnj)}</optgroup>` : (UV.d ? '' : '<option disabled>Chargement des PNJ…</option>'));
+      sel.value = actuel;
+    };
+    remplir();
+    if (!UV.d) { try { await chargerDonnees(); remplir(); } catch (e) {} }
+  }
+
+  function choisirPersonnageLie() {
+    const [type, id] = $('ul-select').value.split('|');
+    UV.lienRef = { refType: type || '', refId: id || '' };
+    const fixer = (champ, val) => { if (val != null) $(champ).value = val; };
+    const edition = state.editLienIndex >= 0;
+    if (type === 'PJ') {
+      let perso = null, email = '';
+      Object.keys(state.cache.persosByEmail || {}).some(em => {
+        perso = (state.cache.persosByEmail[em] || []).find(p => p.idPerso === id);
+        email = em;
+        return !!perso;
+      });
+      if (!perso) return;
+      const j = (state.allJoueurs || []).find(x => String(x.email).toLowerCase() === String(email).toLowerCase());
+      fixer('l-nom-perso', perso.nomPersonnage || '');
+      fixer('l-nom-joueur', j ? (j.prenomJoueur + ' ' + j.nomJoueur).trim() : '');
+      fixer('l-sf', perso.savoirFaire || '');
+      fixer('l-photo', perso.photoUrl || '');
+      if (['PJ', 'PNJ fixe', 'PNJ volant', 'PNJ prestataire'].indexOf(perso.statutPerso) !== -1) $('l-statut').value = perso.statutPerso;
+      else $('l-statut').value = 'PJ';
+      $('ul-recip').style.display = edition ? 'none' : '';
+      $('ul-recip-texte').textContent = 'Ajouter aussi ce lien dans la fiche de ' + (perso.nomPersonnage || 'l\'autre personnage');
+      $('ul-recip-check').checked = true;
+    } else if (type === 'PNJ') {
+      const p = UV.d && UV.d.pnj.find(x => x.id === id);
+      if (!p) return;
+      fixer('l-nom-perso', p.nom);
+      fixer('l-nom-joueur', '');
+      fixer('l-sf', '');
+      fixer('l-photo', p.photo || '');
+      $('l-statut').value = 'PNJ fixe';
+      if (!$('l-desc').value.trim()) $('l-desc').value = p.description || '';
+      $('ul-recip').style.display = 'none';
+    } else {
+      $('ul-recip').style.display = 'none';
+    }
+  }
+
+  async function enregistrerLien() {
+    const lien = {
+      nomPersoLie:    $('l-nom-perso').value.trim(),
+      nomJoueurLie:   $('l-nom-joueur').value.trim(),
+      savoirFaireLie: $('l-sf').value.trim(),
+      statutLie:      $('l-statut').value,
+      ageLie:         $('l-age').value.trim(),
+      typeLien:       $('l-type').value.trim(),
+      notesLien:      $('l-notes').value,
+      photoLienUrl:   $('l-photo').value.trim(),
+      refType:        (UV.lienRef && UV.lienRef.refType) || '',
+      refId:          (UV.lienRef && UV.lienRef.refId) || '',
+      descriptionLie: $('l-desc').value.trim()
+    };
+    if (!lien.nomPersoLie) { showMsg('err-lien', 'Indiquez le nom du personnage lié.'); return; }
+    const orga = estOrga();
+    const recip = orga && lien.refType === 'PJ' && state.editLienIndex < 0 && $('ul-recip-check').checked
+      ? { typeLien: $('ul-recip-type').value.trim() } : null;
+    const btn = $('btn-save-lien');
+    btn.disabled = true;
+    btn.textContent = 'Sauvegarde…';
+    try {
+      const r = await gs('saveLienComplet', state.email, state.perso.idPerso, lien, state.editLienIndex, orga, recip);
+      if (!r || !r.ok) { showMsg('err-lien', (r && r.msg) || 'Erreur lors de la sauvegarde.'); return; }
+      if (state.editLienIndex >= 0) state.liens[state.editLienIndex] = lien; else state.liens.push(lien);
+      if (state.cache.fiches[state.perso.idPerso]) state.cache.fiches[state.perso.idPerso].liens = state.liens;
+      // la fiche de l'autre PJ a changé : on oublie sa version en mémoire
+      if (r.reciproque && state.cache.fiches[lien.refId]) delete state.cache.fiches[lien.refId];
+      rendreLiens(state.liens);
+      closeModal('modal-lien');
+      showToast(r.reciproque ? '✦ Lien ajouté dans les deux fiches' : '✦ Lien sauvegardé');
+    } catch (e) {
+      showMsg('err-lien', 'Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sauvegarder ce lien';
+    }
+  }
+
+  function rendreLiens(list) {
+    const grid = $('fi-liens-grid');
+    if (!list || !list.length) {
+      grid.innerHTML = '<div style="font-family:\'IM Fell English\',serif;font-style:italic;color:var(--ink-light);">Aucun lien renseigné.</div>';
+      return;
+    }
+    grid.innerHTML = list.map((l, i) => {
+      const origine = l.refType === 'PJ' ? 'Personnage joueur' : l.refType === 'PNJ' ? 'PNJ' : '';
+      const sf = l.savoirFaireLie
+        ? (/^https?:\/\//i.test(l.savoirFaireLie)
+          ? `<a href="${esc(l.savoirFaireLie)}" target="_blank" rel="noopener" style="color:var(--red-blood);">Voir</a>` : esc(l.savoirFaireLie))
+        : '';
+      return `<div class="lien-card">
+        <div>${l.photoLienUrl
+          ? `<img class="lien-photo" src="${esc(formatDriveImgUrl(l.photoLienUrl))}" alt="${esc(l.nomPersoLie)}">`
+          : '<div class="lien-photo-ph">📷</div>'}</div>
+        <div class="lien-infos">
+          <div class="lien-perso-nom">${esc(l.nomPersoLie || '—')}${origine ? `<span class="uv-lien-origine">${origine}</span>` : ''}</div>
+          ${l.typeLien ? `<div class="lien-type">${esc(l.typeLien)}</div>` : ''}
+          ${l.descriptionLie ? `<div class="uv-lien-desc">${esc(l.descriptionLie)}</div>` : ''}
+          ${l.nomJoueurLie ? `<div class="info-ligne"><strong>Joueur·euse</strong> ${esc(l.nomJoueurLie)}</div>` : ''}
+          ${l.statutLie ? `<div class="info-ligne"><strong>Statut</strong> ${esc(l.statutLie)}</div>` : ''}
+          ${l.ageLie ? `<div class="info-ligne"><strong>Âge</strong> ${esc(l.ageLie)}</div>` : ''}
+          ${sf ? `<div class="info-ligne"><strong>Savoir-faire</strong> ${sf}</div>` : ''}
+          ${l.notesLien ? `<div class="lien-notes-txt" style="margin-top:8px">${esc(l.notesLien)}</div>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <button class="btn btn-sm" onclick="openEditLien(${i})">✏</button>
+          <button class="btn btn-sm btn-danger" onclick="doDeleteLien(${i})">🗑</button>
+        </div>
+      </div>`;
+    }).join('');
   }
 
   installer();
