@@ -1552,7 +1552,10 @@
       };
       const pj = [];
       Object.keys(state.cache.persosByEmail || {}).forEach(em => (state.cache.persosByEmail[em] || []).forEach(p => {
-        if (p.idPerso !== (state.perso && state.perso.idPerso)) pj.push({ v: 'PJ|' + p.idPerso, t: (p.nomPersonnage || '(sans nom)') + ' — ' + nomJoueur(em) });
+        // on ignore les lignes vides du Sheet (sans identifiant, sans joueur ou sans nom)
+        const id = String(p.idPerso || '').trim();
+        if (!id || !String(em).trim() || !String(p.nomPersonnage || '').trim()) return;
+        if (id !== (state.perso && state.perso.idPerso)) pj.push({ v: 'PJ|' + id, t: p.nomPersonnage.trim() + ' — ' + nomJoueur(em) });
       }));
       const pnj = (UV.d ? UV.d.pnj : []).map(p => ({ v: 'PNJ|' + p.id, t: p.nom + (p.etat && p.etat !== 'Présent' ? ' (' + p.etat + ')' : '') }));
       const opt = l => l.sort((a, b) => alpha(a.t, b.t)).map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
