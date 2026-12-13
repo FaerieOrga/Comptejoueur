@@ -14,6 +14,24 @@
   const ONGLET = { pnj: 'PNJ', objet: 'Objets & indices', evenement: 'Événements', scene: 'Scènes' };
   const NIV_MAX = 6;
 
+  // Types de lieux proposés dans le menu déroulant (classés par catégorie)
+  const TYPES_LIEUX = [
+    ['Agglomérations', ['Royaume', 'Région', 'Cité', 'Ville', 'Bourg', 'Village', 'Hameau', 'Port', 'Forteresse', 'Campement', 'Quartier']],
+    ['Habitations', ['Maison', 'Demeure', 'Manoir', 'Château', 'Palais', 'Ferme', 'Chaumière', 'Hutte', 'Ruines']],
+    ['Boire, manger, dormir', ['Taverne', 'Auberge', 'Relais', 'Gargote', 'Cuisine']],
+    ['Commerce et artisanat', ['Marché', 'Magasin', 'Échoppe', 'Comptoir', 'Entrepôt', 'Docks', 'Forge', 'Atelier', 'Moulin', 'Tannerie', 'Brasserie', 'Banque', 'Marché noir']],
+    ['Culte et savoir', ['Temple', 'Église', 'Chapelle', 'Sanctuaire', 'Monastère', 'Autel', 'Bibliothèque', 'Académie', 'Tour de mage', 'Observatoire', 'Laboratoire']],
+    ['Pouvoir et ordre', ['Hôtel de ville', 'Salle du trône', 'Tribunal', 'Caserne', 'Poste de garde', 'Prison', 'Remparts', 'Porte', 'Tour de guet', 'Arène']],
+    ['Lieux publics', ['Place', 'Rue', 'Ruelle', 'Pont', 'Jardin', 'Fontaine', 'Bains', 'Théâtre', 'Hospice', 'Écurie', 'Cimetière', 'Égouts']],
+    ['Lieux cachés', ['Repaire', 'Planque', 'Tripot', 'Passage secret', 'Catacombes', 'Crypte', 'Tombeau', 'Donjon', 'Cachot']],
+    ['Pièces', ['Salle', 'Chambre', 'Cave', 'Grenier', 'Cour', 'Bureau', 'Réserve']],
+    ['Eau', ['Mer', 'Océan', 'Lac', 'Étang', 'Rivière', 'Fleuve', 'Marais', 'Source', 'Cascade', 'Île', 'Plage', 'Côte', 'Crique', 'Récif', 'Gué']],
+    ['Terre', ['Forêt', 'Bois', 'Clairière', 'Plaine', 'Prairie', 'Lande', 'Champs', 'Colline', 'Montagne', 'Col', 'Vallée', 'Gorge', 'Falaise', 'Désert', 'Steppe', 'Toundra', 'Glacier', 'Volcan']],
+    ['Sous terre', ['Grotte', 'Caverne', 'Mine', 'Carrière', 'Gouffre', 'Galerie']],
+    ['Routes', ['Route', 'Chemin', 'Sentier', 'Carrefour', 'Frontière']],
+    ['Mystique', ['Cercle de pierres', 'Tertre', 'Portail', 'Faille', 'Lieu maudit', 'Lieu sacré', 'Autre plan']]
+  ];
+
   const UV = {
     d: null, enCours: null, ouverts: new Set(), sel: null, inclureSous: false,
     recherche: '', flash: null, origine: 'orga-screen', quitter: false,
@@ -37,13 +55,14 @@
 
   const FORMS = {
     lieu: { titre: 'lieu', champs: [
-      { k: 'Nom', req: 1, large: 1 },
+      { k: 'Nom', req: 1 }, { k: 'Type', t: 'typeLieu' },
       { k: 'Description visible', t: 'area' },
       { k: 'Secret orga', t: 'area' },
       { k: 'Notes', t: 'area' },
       { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     grand: { titre: 'grand lieu', champs: [
+      { k: 'Type', t: 'typeLieu' },
       { k: 'Description visible', t: 'area' },
       { k: 'Secret orga', t: 'area' },
       { k: 'Notes', t: 'area' },
@@ -459,7 +478,7 @@
     const badges = nb ? [nb.p ? '👤' + nb.p : '', nb.o ? '🗝' + nb.o : '', nb.s ? '🎭' + nb.s : ''].join(' ') : '';
     let h = `<div class="uv-noeud${sel ? ' sel' : ''}" style="padding-left:${prof * 14 + 4}px">
       <span class="uv-chev" data-act="plier" data-ch="${esc(n.chemin)}">${n.enfants.length ? (ouvert ? '▾' : '▸') : '·'}</span>
-      <span class="uv-nom${n.racine ? ' racine' : ''}" data-act="lieu" data-ch="${esc(n.chemin)}">${esc(n.nom)}</span>
+      <span class="uv-nom${n.racine ? ' racine' : ''}" data-act="lieu" data-ch="${esc(n.chemin)}" title="${esc((n.lieu || n.info || {}).type || '')}">${esc(n.nom)}</span>
       <span class="uv-badges">${badges}</span></div>`;
     if (n.enfants.length && ouvert) n.enfants.forEach(c => { h += ligneNoeud(c, prof + 1); });
     return h;
@@ -469,7 +488,10 @@
     const d = UV.d, res = [];
     const ligne = (ic, titre, sous, attrs) =>
       `<div class="uv-res" ${attrs}>${ic} ${esc(titre)}<div class="uv-res-sous">${esc(sous)}</div></div>`;
-    d.lieux.forEach(l => { if (norm(l.nom).includes(q)) res.push(ligne('📍', l.nom, l.chemin, `data-act="lieu" data-ch="${esc(l.chemin)}"`)); });
+    d.lieux.forEach(l => {
+      if (norm(l.nom).includes(q) || norm(l.type).includes(q))
+        res.push(ligne('📍', l.nom + (l.type ? ' (' + l.type + ')' : ''), l.chemin, `data-act="lieu" data-ch="${esc(l.chemin)}"`));
+    });
     d.pnj.forEach(p => { if (norm(p.nom).includes(q)) res.push(ligne('👤', p.nom, p.lieu || p.etat || 'sans lieu', `data-act="voir" data-type="pnj" data-id="${esc(p.id)}"`)); });
     d.objets.forEach(o => { if (norm(o.nom).includes(q)) res.push(ligne('🗝', o.nom, o.lieu || (o.detenu ? 'détenu par ' + o.detenu : 'sans lieu'), `data-act="voir" data-type="objet" data-id="${esc(o.id)}"`)); });
     d.scenes.forEach(s => { if (norm(s.titre).includes(q)) res.push(ligne('🎭', s.titre, s.lieu || 'sans lieu', `data-act="voir" data-type="scene" data-id="${esc(s.id)}"`)); });
@@ -493,7 +515,7 @@
 
     let h = fil ? `<div class="uv-fil">${fil} ›</div>` : '';
     h += `<div class="uv-entete"><div><div class="uv-h1">${esc(n.nom)}</div>
-      <div class="uv-sous-titre">${l ? 'Niveau ' + l.niveau + ' · ' + esc(l.onglet) : 'Grand lieu (onglet du Sheet)'}</div></div>
+      <div class="uv-sous-titre">${info.type ? '<b>' + esc(info.type) + '</b> · ' : ''}${l ? 'Niveau ' + l.niveau + ' · ' + esc(l.onglet) : 'Grand lieu (onglet du Sheet)'}</div></div>
       ${l ? `<button class="btn btn-sm" data-act="editer-lieu" data-id="${esc(l.id)}">✏ Modifier ce lieu</button>`
           : `<button class="btn btn-sm" data-act="editer-grand" data-ch="${esc(ch)}">✏ Modifier ce grand lieu</button>`}</div>`;
     if (info.description) h += `<div class="uv-desc">${esc(info.description)}</div>`;
@@ -778,7 +800,7 @@
     const parent = lieu ? null : UV.d.noeuds[cheminParent];
     UV.form = { type: 'lieu', lieu, parent };
     const valeurs = lieu
-      ? { 'Nom': lieu.nom, 'Description visible': lieu.description, 'Secret orga': lieu.secret, 'Notes': lieu.notes, 'Lien': lieu.lien }
+      ? { 'Nom': lieu.nom, 'Type': lieu.type, 'Description visible': lieu.description, 'Secret orga': lieu.secret, 'Notes': lieu.notes, 'Lien': lieu.lien }
       : {};
     ouvrirForm(lieu ? '✏ Modifier le lieu' : '+ Nouveau lieu',
       lieu ? lieu.chemin : 'Dans : ' + parent.chemin, FORMS.lieu.champs, valeurs);
@@ -789,7 +811,7 @@
     UV.form = { type: 'grand', noeud: n };
     const g = n.info || {};
     ouvrirForm('✏ Modifier le grand lieu : ' + n.nom, 'Visible dans l\'onglet « Grands lieux » du Sheet', FORMS.grand.champs,
-      { 'Description visible': g.description, 'Secret orga': g.secret, 'Notes': g.notes, 'Lien': g.lien });
+      { 'Type': g.type, 'Description visible': g.description, 'Secret orga': g.secret, 'Notes': g.notes, 'Lien': g.lien });
   }
 
   function formElement(type, item, cheminPrerempli) {
@@ -817,6 +839,12 @@
       let input;
       if (c.t === 'area') input = `<textarea ${attr}${ph}>${esc(v)}</textarea>`;
       else if (c.t === 'select') input = `<select ${attr}><option value=""></option>${c.o.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${v && c.o.indexOf(v) === -1 ? `<option selected>${esc(v)}</option>` : ''}</select>`;
+      else if (c.t === 'typeLieu') {
+        const connu = TYPES_LIEUX.some(([, l]) => l.indexOf(v) !== -1);
+        input = `<select ${attr}><option value="">— Choisir un type —</option>` +
+          TYPES_LIEUX.map(([cat, l]) => `<optgroup label="${esc(cat)}">${l.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</optgroup>`).join('') +
+          (v && !connu ? `<option selected>${esc(v)}</option>` : '') + '</select>';
+      }
       else if (c.t === 'check') input = `<input type="checkbox" ${attr}${String(v).toUpperCase() === 'TRUE' || v === true ? ' checked' : ''} style="width:auto">`;
       else {
         const liste = { lieu: ' list="uv-chemins"', nom: ' list="uv-noms"', scene: ' list="uv-scenes"' }[c.t] || '';
@@ -940,7 +968,7 @@
       const nom = F.noeud.chemin;
       return { fn: 'modifierGrandLieu', args: [nom, champs], libelle: nom, local: () => {
         u.grands = u.grands || [];
-        const g = { nom, description: champs['Description visible'], secret: champs['Secret orga'], notes: champs['Notes'], lien: champs['Lien'] };
+        const g = { nom, type: champs['Type'], description: champs['Description visible'], secret: champs['Secret orga'], notes: champs['Notes'], lien: champs['Lien'] };
         const i = u.grands.findIndex(x => x.nom === nom);
         if (i >= 0) u.grands[i] = g; else u.grands.push(g);
         UV.sel = { chemin: nom };
@@ -960,7 +988,7 @@
           const nouveau = parentCh + SEP + nom;
           if (nouveau !== l.chemin) renommerLocalement(u, l.chemin, nouveau);
           const x = u.lieux.find(y => y.id === l.id);
-          Object.assign(x, { nom, description: champs['Description visible'], secret: champs['Secret orga'],
+          Object.assign(x, { nom, type: champs['Type'], description: champs['Description visible'], secret: champs['Secret orga'],
             notes: champs['Notes'], lien: champs['Lien'] });
           UV.sel = { chemin: x.chemin };
         } };
@@ -972,7 +1000,7 @@
       const id = nouvelIdLocal('L_');
       return { fn: 'creerLieu', args: [p.onglet, p.lieu ? p.lieu.id : '', champs, id], libelle: nom, local: () => {
         const chemin = p.chemin + SEP + nom;
-        u.lieux.push({ id, chemin, onglet: p.onglet, niveau: p.lieu ? p.lieu.niveau + 1 : 1, nom,
+        u.lieux.push({ id, chemin, onglet: p.onglet, niveau: p.lieu ? p.lieu.niveau + 1 : 1, nom, type: champs['Type'] || '',
           description: champs['Description visible'] || '', secret: champs['Secret orga'] || '',
           notes: champs['Notes'] || '', lien: champs['Lien'] || '' });
         UV.sel = { chemin };
@@ -1097,6 +1125,7 @@
     const sc  = d.scenes.filter(s => s.lieu === ch);
 
     let h = `<div class="uv-h1" style="font-size:1.1rem">${esc(n.nom)}</div>`;
+    if (l && l.type) h += `<div class="uv-sous-titre" style="margin-bottom:4px">${esc(l.type)}</div>`;
     if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
     if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
     if (l) h += lienDoc(l.lien);
