@@ -1,5 +1,5 @@
 // ============================================================
-//  univers.js — Chroniques de Faërie (côté orga uniquement)
+//  univers.js — Chroniques de Faérie (côté orga uniquement)
 //  1. Vue « 🗺 Univers » : arbre des lieux, fiches, création et modification
 //  2. Panneau « Répondre à la visite » sous chaque chronique
 //  À placer à côté de index.html.
@@ -25,6 +25,8 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const dernier = ch => String(ch || '').split(SEP).pop();
+  const lienDoc = url => /^https?:\/\//i.test(String(url || '').trim())
+    ? `<div class="uv-meta">📄 <a class="uv-lien" href="${esc(String(url).trim())}" target="_blank" rel="noopener noreferrer">Ouvrir le document</a></div>` : '';
   const estOrga = () => state.role === 'orga' || state.role === 'orga-view';
 
   // ── FORMULAIRES ───────────────────────────────────────────
@@ -38,13 +40,15 @@
       { k: 'Nom', req: 1, large: 1 },
       { k: 'Description visible', t: 'area' },
       { k: 'Secret orga', t: 'area' },
-      { k: 'Notes', t: 'area' }
+      { k: 'Notes', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     pnj: { titre: 'PNJ', champs: [
       { k: 'Nom', req: 1 }, { k: 'État', t: 'select', o: ETATS },
       { k: 'Lieu actuel', t: 'lieu', large: 1 },
       { k: 'Habitudes / emploi du temps', large: 1, ph: 'ex : matin au marché, soir à la Taverne 1' },
-      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }, { k: 'Notes', t: 'area' }
+      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }, { k: 'Notes', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     objet: { titre: 'objet ou indice', champs: [
       { k: 'Nom', req: 1 }, { k: 'Type', t: 'select', o: TYPES },
@@ -53,13 +57,15 @@
       { k: 'Visibilité', t: 'select', o: VISIB },
       { k: 'Trouvable si…', large: 1, ph: AIDE_COND },
       { k: 'Déposé par' },
-      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }
+      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     evenement: { titre: 'événement', champs: [
       { k: 'Événement', req: 1, large: 1 }, { k: 'Actif', t: 'check' },
       { k: 'Lieu concerné', t: 'lieu', large: 1 },
       { k: 'Depuis le' }, { k: 'Déclenché par' }, { k: 'Qui est au courant', large: 1 },
-      { k: 'Notes', t: 'area' }
+      { k: 'Notes', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ] },
     scene: { titre: 'scène', champs: [
       { k: 'Titre', req: 1 }, { k: 'Lieu', t: 'lieu' },
@@ -67,7 +73,8 @@
     ].concat(choixScene, [
       { k: 'Disponible si…', large: 1, ph: AIDE_COND },
       { k: 'Effets', large: 1, ph: AIDE_EFF },
-      { k: 'Notes orga', t: 'area' }
+      { k: 'Notes orga', t: 'area' },
+      { k: 'Lien', large: 1, ph: 'Lien vers un Google Doc (https://docs.google.com/…)' }
     ]) }
   };
 
@@ -417,6 +424,7 @@
     if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
     if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
     if (l && l.notes) h += `<div class="uv-notes">📝 ${esc(l.notes)}</div>`;
+    if (l) h += lienDoc(l.lien);
 
     h += section(`Lieux à l'intérieur (${n.enfants.length})`,
       peutAjouterLieu ? `<button class="uv-plus" data-act="creer-lieu" data-ch="${esc(ch)}">+ Ajouter un lieu</button>` : '');
@@ -487,6 +495,7 @@
       ${p.habitudes ? `<div class="uv-meta"><b>Habitudes</b> ${esc(p.habitudes)}</div>` : ''}
       ${porte.length ? `<div class="uv-meta"><b>Porte sur lui</b> ${porte.map(o => `<a class="uv-lien" data-act="voir" data-type="objet" data-id="${esc(o.id)}">${esc(o.nom)}</a>`).join(', ')}</div>` : ''}
       ${p.notes ? `<div class="uv-notes">📝 ${esc(p.notes)}</div>` : ''}
+      ${lienDoc(p.lien)}
     </div>`;
   }
 
@@ -502,6 +511,7 @@
       ${o.depose ? `<div class="uv-meta"><b>Déposé par</b> ${esc(o.depose)}</div>` : ''}
       ${o.description ? `<div class="uv-desc">${esc(o.description)}</div>` : ''}
       ${o.secret ? `<div class="uv-secret">🔒 ${esc(o.secret)}</div>` : ''}
+      ${lienDoc(o.lien)}
     </div>`;
   }
 
@@ -513,6 +523,7 @@
       ${e.declenche ? `<div class="uv-meta"><b>Déclenché par</b> ${esc(e.declenche)}</div>` : ''}
       ${e.courant ? `<div class="uv-meta"><b>Au courant</b> ${esc(e.courant)}</div>` : ''}
       ${e.notes ? `<div class="uv-notes">📝 ${esc(e.notes)}</div>` : ''}
+      ${lienDoc(e.lien)}
       ${e.id ? `<button class="btn-ghost" style="margin-top:8px" data-act="basculer" data-id="${esc(e.id)}">${e.actif ? 'Marquer comme pas arrivé' : 'Marquer comme arrivé'}</button>` : ''}
     </div>`;
   }
@@ -536,6 +547,7 @@
       ${s.condition ? `<div class="uv-meta"><b>Disponible si</b> <span class="uv-code">${esc(s.condition)}</span></div>` : ''}
       ${s.effets ? `<div class="uv-meta"><b>Effets</b> <span class="uv-code">${esc(s.effets)}</span></div>` : ''}
       ${s.notes ? `<div class="uv-notes">📝 ${esc(s.notes)}</div>` : ''}
+      ${lienDoc(s.lien)}
     </div>`;
   }
 
@@ -645,7 +657,7 @@
     const parent = lieu ? null : UV.d.noeuds[cheminParent];
     UV.form = { type: 'lieu', lieu, parent };
     const valeurs = lieu
-      ? { 'Nom': lieu.nom, 'Description visible': lieu.description, 'Secret orga': lieu.secret, 'Notes': lieu.notes }
+      ? { 'Nom': lieu.nom, 'Description visible': lieu.description, 'Secret orga': lieu.secret, 'Notes': lieu.notes, 'Lien': lieu.lien }
       : {};
     ouvrirForm(lieu ? '✏ Modifier le lieu' : '+ Nouveau lieu',
       lieu ? lieu.chemin : 'Dans : ' + parent.chemin, FORMS.lieu.champs, valeurs);
@@ -699,6 +711,10 @@
     const defs = F.type === 'lieu' ? FORMS.lieu.champs : FORMS[F.type].champs;
     const manquant = defs.find(c => c.req && !champs[c.k]);
     if (manquant) { showMsg('uvf-err', 'Le champ « ' + manquant.k + ' » est obligatoire.'); return; }
+    if (champs['Lien'] && !/^https?:\/\//i.test(champs['Lien'])) {
+      showMsg('uvf-err', 'Le lien doit commencer par https:// (copiez l\'adresse complète du document).');
+      return;
+    }
     const inconnu = defs.find(c => c.t === 'lieu' && champs[c.k] && !UV.d.noeuds[champs[c.k]]);
     if (inconnu && !confirm('Le lieu « ' + champs[inconnu.k] + ' » n\'existe pas. Enregistrer quand même ?')) return;
     const sceneInconnue = defs.find(c => c.t === 'scene' && champs[c.k] && !UV.d.scenes.some(s => s.titre === champs[c.k]));
@@ -811,6 +827,7 @@
     let h = `<div class="uv-h1" style="font-size:1.1rem">${esc(n.nom)}</div>`;
     if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
     if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
+    if (l) h += lienDoc(l.lien);
     if (n.enfants.length) {
       h += `<div class="uv-meta" style="margin-top:8px"><b>Lieux à l'intérieur</b></div><div class="uv-chips" style="margin-top:4px">` +
         n.enfants.map(c => `<span class="uv-chip" data-act="p-lieu" data-ch="${esc(c.chemin)}">${esc(c.nom)}</span>`).join('') + '</div>';
