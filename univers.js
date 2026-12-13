@@ -14,6 +14,19 @@
   const ONGLET = { pnj: 'PNJ', objet: 'Objets & indices', evenement: 'Événements', scene: 'Scènes' };
   const NIV_MAX = 6;
 
+  // Types de liens entre personnages (plusieurs choix possibles)
+  const TYPES_LIENS = [
+    ['Famille', ['Ancêtre', 'Cousin·e', 'Enfant', 'Frère / Sœur', 'Grand-parent', 'Neveu / Nièce', 'Oncle / Tante', 'Parent', 'Parent adoptif', 'Demi-frère / Demi-sœur']],
+    ['Cœur', ['Amant·e', 'Amour à sens unique', 'Amour secret', 'Béguin', 'Conjoint·e', 'Ex', 'Fiancé·e']],
+    ['Amitié et alliance', ['Allié·e', 'Ami·e', 'Ami·e d\'enfance', 'Associé·e', 'Compagnon d\'armes', 'Confident·e', 'Frère / Sœur d\'armes', 'Protecteur·rice', 'Protégé·e']],
+    ['Savoir et métier', ['Apprenti·e', 'Client·e', 'Collègue', 'Employé·e', 'Employeur·euse', 'Fournisseur·euse', 'Maître', 'Mentor', 'Élève']],
+    ['Pouvoir', ['Chef·fe', 'Seigneur', 'Serviteur·e', 'Subordonné·e', 'Supérieur·e', 'Vassal·e']],
+    ['Tensions', ['Créancier·ère', 'Débiteur·rice', 'Ennemi·e', 'Jalousie', 'Méfiance', 'Rancune', 'Rival·e', 'Trahison', 'Vengeance']],
+    ['Secrets', ['Chantage', 'Complice', 'Connaît un secret', 'Espion·ne', 'Partage un secret']],
+    ['Sentiments', ['Admiration', 'Curiosité', 'Dette d\'honneur', 'Dévotion', 'Fascination', 'Indifférence', 'Peur', 'Pitié', 'Respect']],
+    ['Autres', ['Connaissance', 'Croisé·e une fois', 'De réputation', 'Voisin·e']]
+  ];
+
   // Liens utiles proposés par défaut dans chaque fiche personnage (3 emplacements)
   const LIENS_UTILES_DEFAUT = [
     { label: 'Règles de jeu de Lunaria', url: 'https://docs.google.com/document/d/1w0-00dpSyI1tNoQCZprNFoMHO1FWBst-cUOL0B2INQA/edit?usp=sharing' },
@@ -318,6 +331,7 @@
 
     installerLiens();
     installerLiensUtiles();
+    installerSavoirFaire();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -1495,6 +1509,84 @@
   }
 
   // ════════════════════════════════════════════════════════
+  //  SAVOIR-FAIRE : un nom + le lien vers le document (enregistrés « nom::lien »)
+  // ════════════════════════════════════════════════════════
+  function lireSF(valeur) {
+    const v = String(valeur || '').trim();
+    if (v.indexOf('::') !== -1) { const [label, url] = v.split('::'); return { label: label.trim(), url: (url || '').trim() }; }
+    if (/^https?:\/\//i.test(v)) return { label: '', url: v };
+    return { label: v, url: '' };
+  }
+
+  function installerSavoirFaire() {
+    // Fenêtre « Modifier BG » : un champ pour le nom, à côté du lien
+    const ligne = $('row-sf');
+    ligne.querySelector('label').textContent = 'Savoir-faire (nom et lien du document)';
+    const url = $('e-sf');
+    const grille = document.createElement('div');
+    grille.style.cssText = 'display:grid;grid-template-columns:1fr 2fr;gap:6px';
+    url.parentNode.insertBefore(grille, url);
+    grille.innerHTML = '<input type="text" id="e-sf-label" placeholder="ex : Herboriste">';
+    grille.appendChild(url);
+
+    const editOrigine = window.openEditFiche;
+    window.openEditFiche = function () {
+      editOrigine.apply(this, arguments);
+      const sf = lireSF(state.perso && state.perso.savoirFaire);
+      $('e-sf-label').value = sf.label;
+      $('e-sf').value = sf.url;
+    };
+    // À l'enregistrement : on réunit nom et lien dans la même case du Sheet
+    const saveOrigine = window.saveFicheJoueur;
+    window.saveFicheJoueur = async function () {
+      const url = $('e-sf').value.trim(), label = $('e-sf-label').value.trim();
+      $('e-sf').value = label ? label + '::' + url : url;
+      try { return await saveOrigine.apply(this, arguments); }
+      finally { $('e-sf').value = url; }
+    };
+    // Affichage sur la fiche : le nom du savoir-faire, cliquable s'il y a un lien
+    const renderOrigine = window.renderFiche;
+    window.renderFiche = function (p) {
+      renderOrigine.apply(this, arguments);
+      const sf = lireSF(p && p.savoirFaire);
+      const el = $('fi-sf');
+      if (sf.url) el.innerHTML = `<a href="${esc(sf.url)}" target="_blank" rel="noopener" style="color:var(--red-blood);">${esc(sf.label || 'Voir le savoir-faire')}</a>`;
+      else el.textContent = sf.label || '—';
+    };
+  }
+
+  // Type de lien : liste à choix multiples, enregistrée « Rival·e, Méfiance »
+  function typesDe(valeur) {
+    return String(valeur || '').split(',').map(x => x.trim()).filter(Boolean);
+  }
+
+  function installerTypesLiens() {
+    const champ = $('l-type');
+    champ.placeholder = 'Choisissez dans la liste ou écrivez (séparés par des virgules)';
+    const boite = document.createElement('details');
+    boite.id = 'ul-types';
+    boite.style.cssText = 'margin-top:6px;border:1px solid var(--border);background:rgba(255,255,255,0.25);padding:4px 10px';
+    boite.innerHTML = '<summary style="cursor:pointer;font-family:\'Cinzel\',serif;font-size:0.75rem;letter-spacing:1px;color:var(--ink-light)">Choisir dans la liste…</summary>' +
+      TYPES_LIENS.map(([cat, l]) => `<div class="uv-carnet-cat" style="margin-top:8px">${esc(cat)}</div>` +
+        '<div style="display:flex;flex-wrap:wrap;gap:2px 14px">' +
+        l.slice().sort(alpha).map(t => `<label style="display:flex;align-items:center;gap:5px;text-transform:none;letter-spacing:0;font-family:'Crimson Text',serif;font-size:0.95rem;color:var(--ink);margin:2px 0"><input type="checkbox" value="${esc(t)}" style="width:auto"> ${esc(t)}</label>`).join('') +
+        '</div>').join('');
+    champ.parentNode.appendChild(boite);
+    boite.addEventListener('change', e => {
+      if (e.target.type !== 'checkbox') return;
+      const liste = typesDe(champ.value).filter(t => t !== e.target.value);
+      if (e.target.checked) liste.push(e.target.value);
+      champ.value = liste.join(', ');
+    });
+    champ.addEventListener('input', synchroniserTypes);
+  }
+
+  function synchroniserTypes() {
+    const choisis = typesDe($('l-type').value);
+    document.querySelectorAll('#ul-types input[type=checkbox]').forEach(cb => { cb.checked = choisis.indexOf(cb.value) !== -1; });
+  }
+
+  // ════════════════════════════════════════════════════════
   //  LIENS UTILES DE LA FICHE (règles, fiche personnage)
   // ════════════════════════════════════════════════════════
   function installerLiensUtiles() {
@@ -1548,12 +1640,26 @@
     $('btn-save-lien').parentNode.insertBefore(recip, $('btn-save-lien'));
 
     $('ul-select').addEventListener('change', choisirPersonnageLie);
+    installerTypesLiens();
+
+    // Savoir-faire du personnage lié : jamais le lien du document, et seulement si on le décide
+    $('l-sf').closest('.form-group').querySelector('label').textContent = 'Savoir-faire connu (sans lien)';
+    const sfConnu = document.createElement('label');
+    sfConnu.id = 'ul-sf-connu';
+    sfConnu.style.cssText = 'display:none;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-family:\'Crimson Text\',serif;font-size:0.95rem;color:var(--ink);margin-top:6px';
+    sfConnu.innerHTML = '<input type="checkbox" id="ul-sf-check" style="width:auto"> <span id="ul-sf-texte"></span>';
+    $('l-sf').parentNode.appendChild(sfConnu);
+    $('ul-sf-check').addEventListener('change', () => {
+      $('l-sf').value = $('ul-sf-check').checked ? (UV.sfLie || '') : '';
+    });
 
     const ajoutOrigine = window.openAddLien, editOrigine = window.openEditLien;
     window.openAddLien = function () {
       ajoutOrigine.apply(this, arguments);
       UV.lienRef = { refType: '', refId: '' };
       $('l-desc').value = '';
+      $('ul-sf-connu').style.display = 'none';
+      synchroniserTypes();
       preparerChoix(false);
     };
     window.openEditLien = function (i) {
@@ -1561,6 +1667,9 @@
       const l = state.liens[i] || {};
       UV.lienRef = { refType: l.refType || '', refId: l.refId || '' };
       $('l-desc').value = l.descriptionLie || '';
+      $('l-sf').value = lireSF(l.savoirFaireLie).label;   // jamais de lien de document
+      $('ul-sf-connu').style.display = 'none';
+      synchroniserTypes();
       preparerChoix(true);
     };
     window.saveLienJoueur = enregistrerLien;
@@ -1617,7 +1726,14 @@
       const j = (state.allJoueurs || []).find(x => String(x.email).toLowerCase() === String(email).toLowerCase());
       fixer('l-nom-perso', perso.nomPersonnage || '');
       fixer('l-nom-joueur', j ? (j.prenomJoueur + ' ' + j.nomJoueur).trim() : '');
-      fixer('l-sf', perso.savoirFaire || '');
+      UV.sfLie = lireSF(perso.savoirFaire).label;
+      fixer('l-sf', '');
+      $('ul-sf-check').checked = false;
+      $('ul-sf-texte').textContent = UV.sfLie
+        ? 'Le personnage connaît son savoir-faire : « ' + UV.sfLie + ' »'
+        : 'Aucun nom de savoir-faire renseigné sur sa fiche';
+      $('ul-sf-check').disabled = !UV.sfLie;
+      $('ul-sf-connu').style.display = 'flex';
       fixer('l-photo', perso.photoUrl || '');
       if (['PJ', 'PNJ fixe', 'PNJ volant', 'PNJ prestataire'].indexOf(perso.statutPerso) !== -1) $('l-statut').value = perso.statutPerso;
       else $('l-statut').value = 'PJ';
@@ -1630,6 +1746,7 @@
       fixer('l-nom-perso', p.nom);
       fixer('l-nom-joueur', '');
       fixer('l-sf', '');
+      $('ul-sf-connu').style.display = 'none';
       fixer('l-photo', p.photo || '');
       $('l-statut').value = 'PNJ fixe';
       if (!$('l-desc').value.trim()) $('l-desc').value = p.description || '';
@@ -1643,7 +1760,7 @@
     const lien = {
       nomPersoLie:    $('l-nom-perso').value.trim(),
       nomJoueurLie:   $('l-nom-joueur').value.trim(),
-      savoirFaireLie: $('l-sf').value.trim(),
+      savoirFaireLie: lireSF($('l-sf').value).label,   // le lien du document n'est jamais transmis
       statutLie:      $('l-statut').value,
       ageLie:         $('l-age').value.trim(),
       typeLien:       $('l-type').value.trim(),
@@ -1686,17 +1803,14 @@
     }
     grid.innerHTML = list.map((l, i) => {
       const origine = l.refType === 'PJ' ? 'Personnage joueur' : l.refType === 'PNJ' ? 'PNJ' : '';
-      const sf = l.savoirFaireLie
-        ? (/^https?:\/\//i.test(l.savoirFaireLie)
-          ? `<a href="${esc(l.savoirFaireLie)}" target="_blank" rel="noopener" style="color:var(--red-blood);">Voir</a>` : esc(l.savoirFaireLie))
-        : '';
+      const sf = esc(lireSF(l.savoirFaireLie).label);   // jamais le lien du document
       return `<div class="lien-card">
         <div>${l.photoLienUrl
           ? `<img class="lien-photo" src="${esc(formatDriveImgUrl(l.photoLienUrl))}" alt="${esc(l.nomPersoLie)}">`
           : '<div class="lien-photo-ph">📷</div>'}</div>
         <div class="lien-infos">
           <div class="lien-perso-nom">${esc(l.nomPersoLie || '—')}${origine ? `<span class="uv-lien-origine">${origine}</span>` : ''}</div>
-          ${l.typeLien ? `<div class="lien-type">${esc(l.typeLien)}</div>` : ''}
+          ${typesDe(l.typeLien).map(t => `<span class="lien-type" style="margin-right:4px">${esc(t)}</span>`).join('')}
           ${l.descriptionLie ? `<div class="uv-lien-desc">${esc(l.descriptionLie)}</div>` : ''}
           ${l.nomJoueurLie ? `<div class="info-ligne"><strong>Joueur·euse</strong> ${esc(l.nomJoueurLie)}</div>` : ''}
           ${l.statutLie ? `<div class="info-ligne"><strong>Statut</strong> ${esc(l.statutLie)}</div>` : ''}
