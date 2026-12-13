@@ -1,96 +1,899 @@
-// Panneau « Univers » sous une chronique, visible par les orgas uniquement
+// ============================================================
+//  univers.js — Chroniques de Faërie (côté orga uniquement)
+//  1. Vue « 🗺 Univers » : arbre des lieux, fiches, création et modification
+//  2. Panneau « Répondre à la visite » sous chaque chronique
+//  À placer à côté de index.html.
+// ============================================================
 (function () {
-  const ouvrirOriginal = window.ouvrirChronique;
-  window.ouvrirChronique = function (i) {
-    ouvrirOriginal(i);
-    panneau();
+  'use strict';
+
+  const SEP   = ' › ';
+  const ETATS = ['Présent', 'Absent', 'Caché', 'Disparu', 'Mort'];
+  const VISIB = ['Visible', 'Caché', 'Sous condition'];
+  const TYPES = ['Objet', 'Indice', 'Document', 'Trésor'];
+  const ONGLET = { pnj: 'PNJ', objet: 'Objets & indices', evenement: 'Événements', scene: 'Scènes' };
+  const NIV_MAX = 6;
+
+  const UV = {
+    d: null, enCours: null, ouverts: new Set(), sel: null, inclureSous: false,
+    recherche: '', flash: null, origine: 'orga-screen', quitter: false,
+    form: null, panneau: null
   };
 
-  function el(balise, texte, parent, style) {
-    const e = document.createElement(balise);
-    if (texte) e.textContent = texte;
-    if (style) e.style.cssText = style;
-    if (parent) parent.appendChild(e);
-    return e;
-  }
+  const $    = id => document.getElementById(id);
+  const esc  = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const dernier = ch => String(ch || '').split(SEP).pop();
+  const estOrga = () => state.role === 'orga' || state.role === 'orga-view';
 
-  async function panneau() {
-    let box = document.getElementById('univers-panel');
-    if (box) box.remove();
-    if (state.role === 'joueur') return;
+  // ── FORMULAIRES ───────────────────────────────────────────
+  const AIDE_COND = 'ex : objet:Clé de bronze ; événement:Elgar est mort ; pnj:Elgar=Présent';
+  const AIDE_EFF  = 'ex : donne:Lettre scellée ; déclenche:Coffre ouvert ; pnj:Elgar=Mort ; va:Eliès › Église';
+  const choixScene = [1, 2, 3, 4].reduce((a, i) =>
+    a.concat([{ k: 'Choix ' + i, ph: 'Texte du choix ' + i }, { k: '→ Scène ' + i, t: 'scene', ph: 'mène à la scène…' }]), []);
 
-    const chronique = state.currentChronique;
-    box = el('div', '', document.getElementById('chroniques-editor-view'),
-      'margin-top:24px;border-top:2px solid var(--gold);padding-top:16px');
-    box.id = 'univers-panel';
-    el('div', 'Univers', box).className = 'section-title';
-    const attente = el('p', 'Chargement…', box);
+  const FORMS = {
+    lieu: { titre: 'lieu', champs: [
+      { k: 'Nom', req: 1, large: 1 },
+      { k: 'Description visible', t: 'area' },
+      { k: 'Secret orga', t: 'area' },
+      { k: 'Notes', t: 'area' }
+    ] },
+    pnj: { titre: 'PNJ', champs: [
+      { k: 'Nom', req: 1 }, { k: 'État', t: 'select', o: ETATS },
+      { k: 'Lieu actuel', t: 'lieu', large: 1 },
+      { k: 'Habitudes / emploi du temps', large: 1, ph: 'ex : matin au marché, soir à la Taverne 1' },
+      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }, { k: 'Notes', t: 'area' }
+    ] },
+    objet: { titre: 'objet ou indice', champs: [
+      { k: 'Nom', req: 1 }, { k: 'Type', t: 'select', o: TYPES },
+      { k: 'Lieu actuel', t: 'lieu', large: 1 },
+      { k: 'Détenu par', t: 'nom', ph: 'PNJ ou personnage (laisser vide s\'il est dans un lieu)' },
+      { k: 'Visibilité', t: 'select', o: VISIB },
+      { k: 'Trouvable si…', large: 1, ph: AIDE_COND },
+      { k: 'Déposé par' },
+      { k: 'Description visible', t: 'area' }, { k: 'Secret orga', t: 'area' }
+    ] },
+    evenement: { titre: 'événement', champs: [
+      { k: 'Événement', req: 1, large: 1 }, { k: 'Actif', t: 'check' },
+      { k: 'Lieu concerné', t: 'lieu', large: 1 },
+      { k: 'Depuis le' }, { k: 'Déclenché par' }, { k: 'Qui est au courant', large: 1 },
+      { k: 'Notes', t: 'area' }
+    ] },
+    scene: { titre: 'scène', champs: [
+      { k: 'Titre', req: 1 }, { k: 'Lieu', t: 'lieu' },
+      { k: 'Texte pour le joueur', t: 'area' }
+    ].concat(choixScene, [
+      { k: 'Disponible si…', large: 1, ph: AIDE_COND },
+      { k: 'Effets', large: 1, ph: AIDE_EFF },
+      { k: 'Notes orga', t: 'area' }
+    ]) }
+  };
 
-    const u = await gs('getUnivers');
-    if (!u.ok) { attente.textContent = u.msg || 'Univers inaccessible.'; return; }
-    attente.remove();
+  // ── STYLE ─────────────────────────────────────────────────
+  const CSS = `
+  #univers-screen .uv-top { display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
+  #univers-screen .uv-top input[type=text] { flex:1; min-width:200px; }
+  .uv-titre { font-family:'Cinzel',serif; font-size:1.4rem; font-weight:700; letter-spacing:2px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .uv-layout { display:grid; grid-template-columns: 270px 1fr; gap:18px; align-items:start; }
+  .uv-arbre { border:1px solid var(--border); background:rgba(255,255,255,0.15); max-height:70vh; overflow:auto; padding:6px 0; }
+  .uv-noeud { display:flex; align-items:center; gap:4px; padding:3px 6px; font-size:0.95rem; line-height:1.3; }
+  .uv-noeud.sel { background:rgba(139,26,26,0.12); }
+  .uv-noeud:hover { background:rgba(154,123,47,0.12); }
+  .uv-chev { width:16px; flex-shrink:0; text-align:center; cursor:pointer; color:var(--ink-light); user-select:none; }
+  .uv-nom { cursor:pointer; flex:1; }
+  .uv-nom.racine { font-family:'Cinzel',serif; font-weight:700; letter-spacing:1px; }
+  .uv-badges { font-size:0.72rem; color:var(--ink-light); white-space:nowrap; }
+  .uv-res { padding:6px 10px; cursor:pointer; border-bottom:1px solid rgba(107,76,30,0.15); }
+  .uv-res:hover { background:rgba(154,123,47,0.12); }
+  .uv-res-sous { font-size:0.78rem; color:var(--ink-light); }
+  .uv-fil { font-size:0.82rem; color:var(--ink-light); margin-bottom:6px; }
+  .uv-fil a, .uv-lien { color:var(--red-blood); cursor:pointer; text-decoration:none; }
+  .uv-fil a:hover, .uv-lien:hover { text-decoration:underline; }
+  .uv-entete { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
+  .uv-h1 { font-family:'Cinzel',serif; font-size:1.4rem; font-weight:700; letter-spacing:1.5px; }
+  .uv-sous-titre { font-family:'IM Fell English',serif; font-style:italic; color:var(--ink-light); margin-bottom:12px; }
+  .uv-desc { font-family:'IM Fell English',serif; font-size:1rem; line-height:1.7; white-space:pre-wrap; margin:6px 0; }
+  .uv-secret { background:rgba(139,26,26,0.07); border-left:3px solid var(--red-blood); padding:6px 10px; margin:6px 0; white-space:pre-wrap; font-size:0.95rem; }
+  .uv-notes { font-size:0.88rem; color:var(--ink-light); white-space:pre-wrap; margin:6px 0; }
+  .uv-section { display:flex; justify-content:space-between; align-items:center; font-family:'Cinzel',serif; font-size:0.82rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--red-blood); border-bottom:1px solid var(--gold); padding-bottom:3px; margin:20px 0 10px; }
+  .uv-plus { font-family:'Cinzel',serif; font-size:0.7rem; letter-spacing:1px; background:none; border:1px solid var(--border); color:var(--ink-light); padding:2px 10px; cursor:pointer; text-transform:none; }
+  .uv-plus:hover { background:rgba(154,123,47,0.15); }
+  .uv-vide { font-style:italic; color:var(--ink-light); font-size:0.9rem; }
+  .uv-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .uv-chip { border:1px solid var(--border); padding:3px 10px; cursor:pointer; font-size:0.9rem; background:rgba(255,255,255,0.2); }
+  .uv-chip:hover { background:rgba(154,123,47,0.18); }
+  .uv-carte { border:1px solid var(--border); background:rgba(255,255,255,0.14); padding:10px 14px; margin-bottom:10px; transition:box-shadow .4s, background .4s; }
+  .uv-carte.uv-flash { box-shadow:0 0 0 3px var(--gold-light); background:rgba(201,168,76,0.25); }
+  .uv-carte-titre { font-family:'Cinzel',serif; font-weight:600; font-size:1rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .uv-carte-titre .uv-actions { margin-left:auto; display:flex; gap:6px; }
+  .uv-meta { font-size:0.86rem; color:var(--ink-light); margin-top:3px; }
+  .uv-meta b { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; font-weight:600; }
+  .uv-badge { font-family:'Cinzel',serif; font-size:0.66rem; letter-spacing:1px; padding:1px 8px; border:1px solid var(--border); background:rgba(154,123,47,0.12); }
+  .uv-b-present { background:#3a6b3a; color:#fff; border-color:#3a6b3a; }
+  .uv-b-mort { background:#2a1a0a; color:#f2e8c9; }
+  .uv-b-disparu { background:#d98a1c; color:#fff; border-color:#d98a1c; }
+  .uv-b-cache { background:#4a5a7a; color:#fff; border-color:#4a5a7a; }
+  .uv-b-actif { background:var(--red-blood); color:#fff; border-color:var(--red-blood); }
+  .uv-choix { margin:6px 0 0 0; padding-left:18px; font-size:0.93rem; }
+  .uv-choix a { color:var(--red-blood); cursor:pointer; }
+  .uv-code { font-family:monospace; font-size:0.85rem; background:rgba(42,26,10,0.06); padding:1px 5px; }
+  .uv-alerte { background:rgba(217,138,28,0.12); border:1px solid #d98a1c; padding:6px 12px; margin-bottom:12px; font-size:0.9rem; }
+  .uv-alerte summary { cursor:pointer; font-weight:600; }
+  .uv-journal { border-left:3px solid var(--gold); padding:4px 10px; margin-bottom:8px; font-size:0.9rem; }
+  .uv-form { display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; }
+  .uv-form .large { grid-column:1 / -1; }
+  .uv-form textarea { min-height:90px; }
+  .uv-form .form-group { margin-bottom:10px; }
+  .uv-panel { margin-top:24px; border-top:2px solid var(--gold); padding-top:16px; }
+  .uv-panel-infos { margin:10px 0 16px; padding:12px 14px; border:1px solid var(--border); background:rgba(255,255,255,0.12); }
+  @media (max-width: 700px) {
+    .uv-layout { grid-template-columns:1fr; }
+    .uv-arbre { max-height:260px; }
+    .uv-form { grid-template-columns:1fr; }
+  }`;
 
-    const chemin = l => {
-      const noms = [];
-      for (let n = 0; l && n < 10; n++) {
-        noms.unshift(l.Nom);
-        l = u.lieux.find(x => x.id === l['id du lieu parent']);
-      }
-      return noms.join(' › ');
-    };
+  // ════════════════════════════════════════════════════════
+  //  MISE EN PLACE
+  // ════════════════════════════════════════════════════════
+  function installer() {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
 
-    el('label', 'Lieu demandé', box);
-    const choix = el('select', '', box);
-    el('option', '— Choisir un lieu —', choix).value = '';
-    u.lieux.forEach(l => { el('option', chemin(l), choix).value = l.id; });
+    // Écran Univers
+    const ecran = document.createElement('div');
+    ecran.id = 'univers-screen';
+    ecran.style.display = 'none';
+    ecran.innerHTML = `
+      <div class="logout-bar">
+        <span>🗺 Univers — Vue organisateur</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" data-act="retour" id="uv-btn-retour">← Retour</button>
+          <button class="btn btn-sm" data-act="actualiser">↻ Actualiser</button>
+          <button class="btn btn-sm" data-act="deconnexion">Déconnexion</button>
+        </div>
+      </div>
+      <div class="parchment">
+        <div class="uv-titre"><span>🗺 L'Univers</span>
+          <button class="btn btn-sm" data-act="grand-lieu">+ Nouveau grand lieu</button></div>
+        <div class="uv-top">
+          <input type="text" id="uv-recherche" placeholder="Rechercher un lieu, un PNJ, un objet, une scène…" autocomplete="off">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-family:'Crimson Text',serif;font-size:0.95rem">
+            <input type="checkbox" id="uv-inclure"> Inclure les sous-lieux
+          </label>
+        </div>
+        <div id="uv-alertes"></div>
+        <div class="uv-layout">
+          <div class="uv-arbre" id="uv-gauche"></div>
+          <div id="uv-fiche"></div>
+        </div>
+      </div>`;
+    $('app').appendChild(ecran);
 
-    const infos = el('div', '', box, 'margin:12px 0;white-space:pre-wrap');
-    choix.onchange = () => {
-      infos.textContent = '';
-      const l = u.lieux.find(x => x.id === choix.value);
-      if (!l) return;
-      const titre = t => el('label', t, infos, 'margin-top:12px');
-      titre('Description');
-      el('div', l['Description visible'] || '—', infos);
-      titre('Secrets orga');
-      el('div', l['Secrets orga'] || '—', infos).className = 'notes-orga-bloc';
-      titre('PNJ du lieu');
-      u.pnj.filter(p => p['id du lieu habituel'] === l.id).forEach(p => {
-        el('div', p.Nom + ' · présence : ' + (p['Présence'] || '?') +
-          ' · attitude : ' + (p.Attitude || '?') +
-          '\nSait : ' + (p["Ce qu'il sait"] || '—') +
-          '\nVeut : ' + (p["Ce qu'il veut"] || '—'), infos, 'margin-bottom:8px');
-      });
-      titre('Faits récents');
-      u.faits.filter(f => f['id du lieu'] === l.id).slice(-5).forEach(f => {
-        el('div', '• ' + f['Ce qui a changé'], infos);
-      });
-    };
+    // Listes de suggestions partagées (lieux, PNJ, scènes)
+    const listes = document.createElement('div');
+    listes.innerHTML = '<datalist id="uv-chemins"></datalist><datalist id="uv-noms"></datalist><datalist id="uv-scenes"></datalist>';
+    document.body.appendChild(listes);
 
-    el('label', 'Réponse au joueur', box);
-    const reponse = el('textarea', '', box, 'min-height:140px');
-    el('label', 'Ce qui change dans l’univers (facultatif, orga)', box, 'margin-top:12px');
-    const fait = el('input', '', box);
-    fait.type = 'text';
+    // Fenêtre de formulaire
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.id = 'modal-univers';
+    modal.innerHTML = `<div class="modal-box modal-box-wide">
+      <button class="modal-close" data-act="form-fermer">✕</button>
+      <div class="modal-title" id="uvf-titre"></div>
+      <div id="uvf-contexte" class="uv-sous-titre"></div>
+      <div class="uv-form" id="uvf-champs"></div>
+      <button class="btn btn-full" id="uvf-ok" data-act="form-ok" style="margin-top:10px">Enregistrer</button>
+      <div class="msg-error" id="uvf-err"></div>
+    </div>`;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', surClic);
 
-    const bouton = el('button', 'Envoyer la réponse', box, 'margin-top:12px');
-    bouton.className = 'btn btn-orga btn-full';
-    bouton.onclick = async () => {
-      if (!choix.value || !reponse.value.trim()) {
-        showToast('Choisis un lieu et écris une réponse.');
+    // Bouton dans le tableau orga
+    const barre = document.querySelector('#orga-screen .orga-toolbar');
+    if (barre) {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm';
+      btn.textContent = '🗺 Univers';
+      btn.addEventListener('click', () => ouvrir());
+      barre.insertBefore(btn, $('orga-search') || null);
+    }
+
+    ecran.addEventListener('click', surClic);
+    $('uv-recherche').addEventListener('input', e => { UV.recherche = e.target.value; rendreGauche(); });
+    $('uv-inclure').addEventListener('change', e => { UV.inclureSous = e.target.checked; rendreFiche(); });
+
+    // Le bouton « retour » du navigateur passe par index.html, qui appelle logout()
+    // quand aucun de ses écrans n'est visible : depuis l'Univers on revient en arrière.
+    // Seul le bouton Déconnexion déconnecte vraiment.
+    const logoutOrigine = window.logout;
+    window.logout = function () {
+      if (ecran.style.display !== 'none' && !UV.quitter) {
+        fermer();
+        pushNavState('retour-univers');
         return;
       }
-      bouton.disabled = true;
-      const r = await gs('repondreVisite', state.email, state.perso.idPerso,
-        chronique.idChronique, state.perso.nomPersonnage, choix.value,
-        reponse.value.trim(), fait.value.trim());
-      bouton.disabled = false;
-      if (!r.ok) { showToast(r.msg || 'Erreur.'); return; }
-      chronique.contenu = r.contenu;
-      document.getElementById('chr-contenu').value = r.contenu;
-      reponse.value = '';
-      fait.value = '';
-      showToast('✦ Réponse envoyée');
+      UV.quitter = false;
+      ecran.style.display = 'none';
+      return logoutOrigine.apply(this, arguments);
+    };
+
+    // Panneau sous les chroniques
+    const ouvrirChroniqueOrigine = window.ouvrirChronique;
+    window.ouvrirChronique = function (i) {
+      ouvrirChroniqueOrigine(i);
+      panneau();
     };
   }
+
+  function ouvrir(chemin) {
+    UV.origine = $('fiche-screen').style.display !== 'none' ? 'fiche-screen' : 'orga-screen';
+    $(UV.origine).style.display = 'none';
+    // index.html referme l'éditeur de chronique au bouton « retour » s'il est affiché :
+    // on le masque le temps de la visite dans l'Univers, puis on le rétablit
+    const editeur = $('chroniques-editor-view');
+    UV.editeurMasque = UV.origine === 'fiche-screen' && editeur.style.display !== 'none';
+    if (UV.editeurMasque) editeur.style.display = 'none';
+    $('uv-btn-retour').textContent = UV.origine === 'fiche-screen' ? '← Retour à la chronique' : '← Tableau orga';
+    $('univers-screen').style.display = '';
+    pushNavState('univers');
+    window.scrollTo(0, 0);
+    if (chemin) { UV.sel = { chemin }; ouvrirAncetres(chemin); UV.recherche = ''; $('uv-recherche').value = ''; }
+    if (UV.d) rendreTout(); else charger();
+  }
+
+  function fermer() {
+    $('univers-screen').style.display = 'none';
+    if (UV.origine === 'fiche-screen') {
+      if (UV.editeurMasque) $('chroniques-editor-view').style.display = '';
+      UV.editeurMasque = false;
+      $('fiche-screen').style.display = '';
+      if (UV.panneau) majPanneau();
+    } else {
+      retourTableau();
+    }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  DONNÉES
+  // ════════════════════════════════════════════════════════
+  function chargerDonnees(forcer) {
+    if (UV.d && !forcer) return Promise.resolve(UV.d);
+    if (UV.enCours) return UV.enCours;
+    UV.enCours = gs('getUnivers').then(r => {
+      UV.enCours = null;
+      if (!r || r.ok === false) throw new Error((r && r.msg) || 'Univers inaccessible.');
+      appliquerUnivers(r, true);
+      return UV.d;
+    }, e => { UV.enCours = null; throw e; });
+    return UV.enCours;
+  }
+
+  async function charger() {
+    $('uv-gauche').innerHTML = '<div class="uv-vide" style="padding:10px">Chargement de l\'univers…</div>';
+    $('uv-fiche').innerHTML = '';
+    try {
+      await chargerDonnees(true);
+      rendreTout();
+    } catch (e) {
+      $('uv-gauche').innerHTML = `<div class="uv-vide" style="padding:10px;color:var(--red-blood)">${esc(e.message)}</div>`;
+    }
+  }
+
+  function appliquerUnivers(u, silencieux) {
+    UV.d = preparer(u);
+    if (!UV.sel || (UV.sel.chemin && !UV.d.noeuds[UV.sel.chemin])) {
+      UV.sel = UV.d.racines.length ? { chemin: UV.d.racines[0].chemin } : null;
+    }
+    UV.d.racines.forEach(n => { if (!UV.ouverts.has('§' + n.chemin)) { UV.ouverts.add(n.chemin); UV.ouverts.add('§' + n.chemin); } });
+    if (!silencieux && $('univers-screen').style.display !== 'none') rendreTout();
+    rendreListes();
+    if (UV.panneau && document.body.contains(UV.panneau)) majPanneau();
+  }
+
+  function preparer(r) {
+    const d = {
+      lieux: r.lieux || [], pnj: r.pnj || [], objets: r.objets || [],
+      evenements: r.evenements || [], scenes: r.scenes || [], journal: r.journal || [],
+      problemes: r.problemes || [], noeuds: {}, racines: [], parId: {}
+    };
+    const racine = nom => {
+      if (!d.noeuds[nom]) {
+        d.noeuds[nom] = { chemin: nom, nom: nom, racine: true, enfants: [], lieu: null, onglet: nom };
+        d.racines.push(d.noeuds[nom]);
+      }
+    };
+    (r.onglets || []).forEach(racine);
+    d.lieux.forEach(l => racine(l.onglet));
+    d.lieux.forEach(l => {
+      d.noeuds[l.chemin] = { chemin: l.chemin, nom: l.nom, enfants: [], lieu: l, onglet: l.onglet };
+      d.parId[l.id] = l;
+    });
+    d.lieux.forEach(l => {
+      const parentCh = l.chemin.split(SEP).slice(0, -1).join(SEP);
+      const parent = d.noeuds[parentCh] || d.noeuds[l.onglet];
+      if (parent && parent !== d.noeuds[l.chemin]) parent.enfants.push(d.noeuds[l.chemin]);
+    });
+    compter(d);
+    return d;
+  }
+
+  function compter(d) {
+    d.nb = {};
+    const plus = (ch, k) => { if (!ch) return; (d.nb[ch] = d.nb[ch] || { p: 0, o: 0, s: 0 })[k]++; };
+    d.pnj.forEach(p => plus(p.lieu, 'p'));
+    d.objets.forEach(o => plus(o.lieu, 'o'));
+    d.scenes.forEach(s => plus(s.lieu, 's'));
+  }
+
+  function dansLieu(chItem, chSel, inclure) {
+    if (!chItem || !chSel) return false;
+    if (chItem === chSel) return true;
+    return inclure && chItem.indexOf(chSel + SEP) === 0;
+  }
+
+  function ouvrirAncetres(ch) {
+    const parts = String(ch).split(SEP);
+    for (let i = 1; i < parts.length; i++) UV.ouverts.add(parts.slice(0, i).join(SEP));
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  AFFICHAGE DE LA VUE UNIVERS
+  // ════════════════════════════════════════════════════════
+  function rendreTout() {
+    rendreAlertes();
+    rendreListes();
+    rendreGauche();
+    rendreFiche();
+  }
+
+  function rendreAlertes() {
+    const p = UV.d.problemes;
+    $('uv-alertes').innerHTML = p.length ? `
+      <details class="uv-alerte"><summary>⚠ ${p.length} problème${p.length > 1 ? 's' : ''} à corriger dans le Sheet Univers</summary>
+        <ul style="margin:6px 0 0 18px">${p.map(x => `<li>${esc(x.probleme)} <span class="uv-res-sous">(${esc(x.ou)})</span></li>`).join('')}</ul>
+      </details>` : '';
+  }
+
+  function rendreListes() {
+    if (!UV.d) return;
+    $('uv-chemins').innerHTML = UV.d.lieux.map(l => `<option value="${esc(l.chemin)}">`).join('');
+    $('uv-noms').innerHTML = UV.d.pnj.map(p => `<option value="${esc(p.nom)}">`).join('');
+    $('uv-scenes').innerHTML = UV.d.scenes.map(s => `<option value="${esc(s.titre)}">`).join('');
+  }
+
+  function rendreGauche() {
+    if (!UV.d) return;
+    const q = norm(UV.recherche.trim());
+    $('uv-gauche').innerHTML = q ? resultats(q) : (UV.d.racines.map(n => ligneNoeud(n, 0)).join('') ||
+      '<div class="uv-vide" style="padding:10px">Aucun lieu. Créez un grand lieu pour commencer.</div>');
+  }
+
+  function ligneNoeud(n, prof) {
+    const ouvert = UV.ouverts.has(n.chemin);
+    const sel = UV.sel && UV.sel.chemin === n.chemin;
+    const nb = UV.d.nb[n.chemin];
+    const badges = nb ? [nb.p ? '👤' + nb.p : '', nb.o ? '🗝' + nb.o : '', nb.s ? '🎭' + nb.s : ''].join(' ') : '';
+    let h = `<div class="uv-noeud${sel ? ' sel' : ''}" style="padding-left:${prof * 14 + 4}px">
+      <span class="uv-chev" data-act="plier" data-ch="${esc(n.chemin)}">${n.enfants.length ? (ouvert ? '▾' : '▸') : '·'}</span>
+      <span class="uv-nom${n.racine ? ' racine' : ''}" data-act="lieu" data-ch="${esc(n.chemin)}">${esc(n.nom)}</span>
+      <span class="uv-badges">${badges}</span></div>`;
+    if (n.enfants.length && ouvert) n.enfants.forEach(c => { h += ligneNoeud(c, prof + 1); });
+    return h;
+  }
+
+  function resultats(q) {
+    const d = UV.d, res = [];
+    const ligne = (ic, titre, sous, attrs) =>
+      `<div class="uv-res" ${attrs}>${ic} ${esc(titre)}<div class="uv-res-sous">${esc(sous)}</div></div>`;
+    d.lieux.forEach(l => { if (norm(l.nom).includes(q)) res.push(ligne('📍', l.nom, l.chemin, `data-act="lieu" data-ch="${esc(l.chemin)}"`)); });
+    d.pnj.forEach(p => { if (norm(p.nom).includes(q)) res.push(ligne('👤', p.nom, p.lieu || p.etat || 'sans lieu', `data-act="voir" data-type="pnj" data-id="${esc(p.id)}"`)); });
+    d.objets.forEach(o => { if (norm(o.nom).includes(q)) res.push(ligne('🗝', o.nom, o.lieu || (o.detenu ? 'détenu par ' + o.detenu : 'sans lieu'), `data-act="voir" data-type="objet" data-id="${esc(o.id)}"`)); });
+    d.scenes.forEach(s => { if (norm(s.titre).includes(q)) res.push(ligne('🎭', s.titre, s.lieu || 'sans lieu', `data-act="voir" data-type="scene" data-id="${esc(s.id)}"`)); });
+    d.evenements.forEach(e => { if (norm(e.nom).includes(q)) res.push(ligne('⚑', e.nom, e.lieu || '', `data-act="voir" data-type="evenement" data-id="${esc(e.id)}"`)); });
+    return res.slice(0, 80).join('') || '<div class="uv-vide" style="padding:10px">Aucun résultat.</div>';
+  }
+
+  function rendreFiche() {
+    const f = $('uv-fiche');
+    if (!UV.d) return;
+    if (UV.sel && UV.sel.seul) { f.innerHTML = ficheSeule(UV.sel.seul); flasher(); return; }
+    const n = UV.sel && UV.d.noeuds[UV.sel.chemin];
+    if (!n) { f.innerHTML = '<div class="uv-vide">Choisissez un lieu dans l\'arbre.</div>'; return; }
+
+    const ch = n.chemin, l = n.lieu, d = UV.d;
+    const parts = ch.split(SEP);
+    const fil = parts.slice(0, -1).map((p, i) =>
+      `<a data-act="lieu" data-ch="${esc(parts.slice(0, i + 1).join(SEP))}">${esc(p)}</a>`).join(' › ');
+    const peutAjouterLieu = !l || l.niveau < NIV_MAX;
+
+    let h = fil ? `<div class="uv-fil">${fil} ›</div>` : '';
+    h += `<div class="uv-entete"><div><div class="uv-h1">${esc(n.nom)}</div>
+      <div class="uv-sous-titre">${l ? 'Niveau ' + l.niveau + ' · ' + esc(l.onglet) : 'Grand lieu (onglet du Sheet)'}</div></div>
+      ${l ? `<button class="btn btn-sm" data-act="editer-lieu" data-id="${esc(l.id)}">✏ Modifier ce lieu</button>` : ''}</div>`;
+    if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
+    if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
+    if (l && l.notes) h += `<div class="uv-notes">📝 ${esc(l.notes)}</div>`;
+
+    h += section(`Lieux à l'intérieur (${n.enfants.length})`,
+      peutAjouterLieu ? `<button class="uv-plus" data-act="creer-lieu" data-ch="${esc(ch)}">+ Ajouter un lieu</button>` : '');
+    h += n.enfants.length
+      ? '<div class="uv-chips">' + n.enfants.map(c => `<span class="uv-chip" data-act="lieu" data-ch="${esc(c.chemin)}">${esc(c.nom)}${c.enfants.length ? ' ▸' : ''}</span>`).join('') + '</div>'
+      : '<div class="uv-vide">Aucun sous-lieu.</div>';
+
+    const inclure = UV.inclureSous;
+    const pnj = d.pnj.filter(p => dansLieu(p.lieu, ch, inclure));
+    const obj = d.objets.filter(o => dansLieu(o.lieu, ch, inclure));
+    const ev  = d.evenements.filter(e => dansLieu(e.lieu, ch, inclure));
+    const sc  = d.scenes.filter(s => dansLieu(s.lieu, ch, inclure));
+    const jr  = d.journal.filter(j => dansLieu(j.lieu, ch, inclure)).slice(-15).reverse();
+    const vide = n.racine && !inclure
+      ? '<div class="uv-vide">Cochez « Inclure les sous-lieux » pour tout voir dans ce grand lieu.</div>'
+      : '<div class="uv-vide">Rien ici.</div>';
+    const plus = type => l ? `<button class="uv-plus" data-act="creer" data-type="${type}" data-ch="${esc(ch)}">+ Ajouter</button>` : '';
+
+    h += section(`Personnages présents (${pnj.length})`, plus('pnj')) + (pnj.map(cartePnj).join('') || vide);
+    h += section(`Objets & indices (${obj.length})`, plus('objet')) + (obj.map(carteObjet).join('') || vide);
+    h += section(`Événements (${ev.length})`, plus('evenement')) + (ev.map(carteEvenement).join('') || vide);
+    h += section(`Scènes préparées (${sc.length})`, plus('scene')) + (sc.map(carteScene).join('') || vide);
+    if (jr.length) h += section('Derniers passages', '') + jr.map(carteJournal).join('');
+
+    f.innerHTML = h;
+    flasher();
+  }
+
+  const section = (titre, bouton) => `<div class="uv-section"><span>${titre}</span>${bouton}</div>`;
+
+  function ficheSeule(s) {
+    const x = trouver(s.type, s.id);
+    if (!x) return '<div class="uv-vide">Élément introuvable.</div>';
+    const rendu = { pnj: cartePnj, objet: carteObjet, evenement: carteEvenement, scene: carteScene }[s.type];
+    return `<div class="uv-sous-titre">Cet élément n'est rattaché à aucun lieu.</div>` + rendu(x);
+  }
+
+  function trouver(type, id) {
+    const liste = { pnj: UV.d.pnj, objet: UV.d.objets, scene: UV.d.scenes, evenement: UV.d.evenements }[type];
+    return liste ? liste.find(i => i.id === id) : null;
+  }
+
+  function flasher() {
+    if (!UV.flash) return;
+    const el = $('uv-' + UV.flash);
+    UV.flash = null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('uv-flash');
+    setTimeout(() => el.classList.remove('uv-flash'), 1800);
+  }
+
+  // ── CARTES ────────────────────────────────────────────────
+  const classeEtat = e => ({ 'Présent': 'uv-b-present', 'Mort': 'uv-b-mort', 'Disparu': 'uv-b-disparu', 'Caché': 'uv-b-cache' }[e] || '');
+  const lieuRef = () => UV.ctx !== undefined ? UV.ctx : (UV.sel && UV.sel.chemin);
+  const ailleurs = lieu => (lieuRef() && lieu && lieu !== lieuRef())
+    ? `<div class="uv-meta">📍 <a class="uv-lien" data-act="lieu" data-ch="${esc(lieu)}">${esc(lieu)}</a></div>` : '';
+  const boutonEditer = (type, id) => id
+    ? `<span class="uv-actions"><button class="uv-plus" data-act="editer" data-type="${type}" data-id="${esc(id)}">✏ Modifier</button></span>` : '';
+
+  function cartePnj(p) {
+    const porte = UV.d.objets.filter(o => o.detenu && norm(o.detenu) === norm(p.nom));
+    return `<div class="uv-carte" id="uv-pnj-${esc(p.id)}">
+      <div class="uv-carte-titre">👤 ${esc(p.nom)} ${p.etat ? `<span class="uv-badge ${classeEtat(p.etat)}">${esc(p.etat)}</span>` : ''}${boutonEditer('pnj', p.id)}</div>
+      ${ailleurs(p.lieu)}
+      ${p.description ? `<div class="uv-desc">${esc(p.description)}</div>` : ''}
+      ${p.secret ? `<div class="uv-secret">🔒 ${esc(p.secret)}</div>` : ''}
+      ${p.habitudes ? `<div class="uv-meta"><b>Habitudes</b> ${esc(p.habitudes)}</div>` : ''}
+      ${porte.length ? `<div class="uv-meta"><b>Porte sur lui</b> ${porte.map(o => `<a class="uv-lien" data-act="voir" data-type="objet" data-id="${esc(o.id)}">${esc(o.nom)}</a>`).join(', ')}</div>` : ''}
+      ${p.notes ? `<div class="uv-notes">📝 ${esc(p.notes)}</div>` : ''}
+    </div>`;
+  }
+
+  function carteObjet(o) {
+    const ic = { 'Indice': '🔎', 'Document': '📜', 'Trésor': '💰' }[o.type] || '🗝';
+    return `<div class="uv-carte" id="uv-objet-${esc(o.id)}">
+      <div class="uv-carte-titre">${ic} ${esc(o.nom)}
+        ${o.type ? `<span class="uv-badge">${esc(o.type)}</span>` : ''}
+        ${o.visibilite ? `<span class="uv-badge ${o.visibilite === 'Caché' ? 'uv-b-cache' : ''}">${esc(o.visibilite)}</span>` : ''}${boutonEditer('objet', o.id)}</div>
+      ${ailleurs(o.lieu)}
+      ${o.detenu ? `<div class="uv-meta"><b>Détenu par</b> ${esc(o.detenu)}</div>` : ''}
+      ${o.condition ? `<div class="uv-meta"><b>Trouvable si</b> <span class="uv-code">${esc(o.condition)}</span></div>` : ''}
+      ${o.depose ? `<div class="uv-meta"><b>Déposé par</b> ${esc(o.depose)}</div>` : ''}
+      ${o.description ? `<div class="uv-desc">${esc(o.description)}</div>` : ''}
+      ${o.secret ? `<div class="uv-secret">🔒 ${esc(o.secret)}</div>` : ''}
+    </div>`;
+  }
+
+  function carteEvenement(e) {
+    return `<div class="uv-carte" id="uv-evenement-${esc(e.id)}">
+      <div class="uv-carte-titre">⚑ ${esc(e.nom)} <span class="uv-badge ${e.actif ? 'uv-b-actif' : ''}">${e.actif ? 'Arrivé' : 'Pas encore arrivé'}</span>${boutonEditer('evenement', e.id)}</div>
+      ${ailleurs(e.lieu)}
+      ${e.depuis ? `<div class="uv-meta"><b>Depuis le</b> ${esc(e.depuis)}</div>` : ''}
+      ${e.declenche ? `<div class="uv-meta"><b>Déclenché par</b> ${esc(e.declenche)}</div>` : ''}
+      ${e.courant ? `<div class="uv-meta"><b>Au courant</b> ${esc(e.courant)}</div>` : ''}
+      ${e.notes ? `<div class="uv-notes">📝 ${esc(e.notes)}</div>` : ''}
+      ${e.id ? `<button class="btn-ghost" style="margin-top:8px" data-act="basculer" data-id="${esc(e.id)}">${e.actif ? 'Marquer comme pas arrivé' : 'Marquer comme arrivé'}</button>` : ''}
+    </div>`;
+  }
+
+  function carteScene(s, avecUtiliser) {
+    const choix = s.choix.map(c => {
+      const cible = c.cible && UV.d.scenes.find(x => x.titre === c.cible);
+      const lien = cible
+        ? `<a data-act="voir" data-type="scene" data-id="${esc(cible.id)}">${esc(cible.titre)}</a>${cible.lieu !== s.lieu ? ` <span class="uv-res-sous">(${esc(dernier(cible.lieu))})</span>` : ''}`
+        : (c.cible ? `${esc(c.cible)} <span class="uv-res-sous">(scène introuvable)</span>` : '<span class="uv-res-sous">réponse libre</span>');
+      return `<li>${esc(c.texte || '…')} → ${lien}</li>`;
+    }).join('');
+    const actions = avecUtiliser === true
+      ? `<span class="uv-actions"><button class="uv-plus" data-act="p-scene" data-id="${esc(s.id)}">↳ Utiliser dans la réponse</button></span>`
+      : boutonEditer('scene', s.id);
+    return `<div class="uv-carte" id="uv-scene-${esc(s.id)}">
+      <div class="uv-carte-titre">🎭 ${esc(s.titre)}${actions}</div>
+      ${avecUtiliser === true ? '' : ailleurs(s.lieu)}
+      ${s.texte ? `<div class="uv-desc">${esc(s.texte)}</div>` : ''}
+      ${choix ? `<ul class="uv-choix">${choix}</ul>` : ''}
+      ${s.condition ? `<div class="uv-meta"><b>Disponible si</b> <span class="uv-code">${esc(s.condition)}</span></div>` : ''}
+      ${s.effets ? `<div class="uv-meta"><b>Effets</b> <span class="uv-code">${esc(s.effets)}</span></div>` : ''}
+      ${s.notes ? `<div class="uv-notes">📝 ${esc(s.notes)}</div>` : ''}
+    </div>`;
+  }
+
+  function carteJournal(j) {
+    return `<div class="uv-journal">
+      <div class="uv-meta"><b>${esc(j.date)}</b> · ${esc(j.perso)}${j.statut ? ' · ' + esc(j.statut) : ''}${j.scene ? ' · 🎭 ' + esc(j.scene) : ''}${UV.sel && j.lieu !== UV.sel.chemin ? ' · ' + esc(dernier(j.lieu)) : ''}</div>
+      ${j.demande ? `<div style="white-space:pre-wrap">🧙 ${esc(j.demande)}</div>` : ''}
+      ${j.reponse ? `<div style="white-space:pre-wrap">⚔ ${esc(j.reponse)}</div>` : ''}
+    </div>`;
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  ACTIONS
+  // ════════════════════════════════════════════════════════
+  function surClic(e) {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    const ch = el.dataset.ch;
+
+    switch (act) {
+      case 'retour': fermer(); return;
+      case 'deconnexion': UV.quitter = true; logout(); return;
+      case 'actualiser': charger(); return;
+      case 'plier':
+        UV.ouverts.has(ch) ? UV.ouverts.delete(ch) : UV.ouverts.add(ch);
+        rendreGauche();
+        return;
+      case 'lieu':
+        UV.sel = { chemin: ch };
+        ouvrirAncetres(ch);
+        UV.ouverts.add(ch);
+        rendreGauche();
+        rendreFiche();
+        if (window.innerWidth <= 700) $('uv-fiche').scrollIntoView({ behavior: 'smooth' });
+        return;
+      case 'voir': voir(el.dataset.type, el.dataset.id); return;
+      case 'basculer': basculer(el); return;
+      case 'grand-lieu': creerGrandLieu(); return;
+      case 'creer-lieu': formLieu(null, ch); return;
+      case 'editer-lieu': formLieu(UV.d.parId[el.dataset.id], null); return;
+      case 'creer': formElement(el.dataset.type, null, ch); return;
+      case 'editer': formElement(el.dataset.type, trouver(el.dataset.type, el.dataset.id), null); return;
+      case 'form-fermer': closeModal('modal-univers'); return;
+      case 'form-ok': validerForm(); return;
+    }
+  }
+
+  function voir(type, id) {
+    const x = trouver(type, id);
+    if (!x) return;
+    let lieu = x.lieu;
+    if (!lieu && type === 'objet' && x.detenu) {
+      const porteur = UV.d.pnj.find(p => norm(p.nom) === norm(x.detenu));
+      if (porteur && porteur.lieu) { lieu = porteur.lieu; type = 'pnj'; id = porteur.id; }
+    }
+    UV.flash = type + '-' + id;
+    if (lieu && UV.d.noeuds[lieu]) {
+      UV.sel = { chemin: lieu };
+      ouvrirAncetres(lieu);
+    } else {
+      UV.sel = { seul: { type, id } };
+    }
+    rendreGauche();
+    rendreFiche();
+  }
+
+  async function basculer(btn) {
+    const ev = UV.d.evenements.find(e => e.id === btn.dataset.id);
+    if (!ev) return;
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    const r = await appel('majUnivers', ONGLET.evenement, ev.id, { 'Actif': !ev.actif });
+    if (r) { UV.flash = 'evenement-' + ev.id; rendreFiche(); showToast('✦ Univers mis à jour'); }
+    else { btn.disabled = false; rendreFiche(); }
+  }
+
+  async function creerGrandLieu() {
+    const nom = prompt('Nom du nouveau grand lieu (ville, hameau, forêt…) :\nIl deviendra un nouvel onglet du Sheet Univers.');
+    if (!nom || !nom.trim()) return;
+    const r = await appel('creerGrandLieu', nom.trim());
+    if (r) {
+      UV.sel = { chemin: nom.trim() };
+      rendreTout();
+      showToast('✦ Grand lieu créé');
+    }
+  }
+
+  // Appel serveur qui renvoie l'univers à jour
+  async function appel(fn, ...args) {
+    try {
+      const r = await gs(fn, ...args);
+      if (r && r.ok) {
+        if (r.univers) appliquerUnivers(r.univers, true);
+        return r;
+      }
+      showToast((r && r.msg) || 'Erreur.');
+      return null;
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+      return null;
+    }
+  }
+
+  // ── FORMULAIRES ───────────────────────────────────────────
+  function formLieu(lieu, cheminParent) {
+    const parent = lieu ? null : UV.d.noeuds[cheminParent];
+    UV.form = { type: 'lieu', lieu, parent };
+    const valeurs = lieu
+      ? { 'Nom': lieu.nom, 'Description visible': lieu.description, 'Secret orga': lieu.secret, 'Notes': lieu.notes }
+      : {};
+    ouvrirForm(lieu ? '✏ Modifier le lieu' : '+ Nouveau lieu',
+      lieu ? lieu.chemin : 'Dans : ' + parent.chemin, FORMS.lieu.champs, valeurs);
+  }
+
+  function formElement(type, item, cheminPrerempli) {
+    UV.form = { type, item };
+    const valeurs = item ? Object.assign({}, item.brut) : {};
+    if (!item && cheminPrerempli) {
+      const cle = { pnj: 'Lieu actuel', objet: 'Lieu actuel', evenement: 'Lieu concerné', scene: 'Lieu' }[type];
+      valeurs[cle] = cheminPrerempli;
+      if (type === 'pnj') valeurs['État'] = 'Présent';
+      if (type === 'objet') { valeurs['Type'] = 'Objet'; valeurs['Visibilité'] = 'Visible'; }
+    }
+    const f = FORMS[type];
+    ouvrirForm((item ? '✏ Modifier : ' : '+ Nouveau ') + (item ? (item.nom || item.titre) : f.titre), '', f.champs, valeurs);
+  }
+
+  function ouvrirForm(titre, contexte, champs, valeurs) {
+    $('uvf-titre').textContent = titre;
+    $('uvf-contexte').textContent = contexte;
+    hideMsg('uvf-err');
+    $('uvf-champs').innerHTML = champs.map(c => {
+      const v = valeurs[c.k] == null ? '' : valeurs[c.k];
+      const large = (c.large || c.t === 'area') ? ' large' : '';
+      const ph = c.ph ? ` placeholder="${esc(c.ph)}"` : '';
+      const attr = `data-champ="${esc(c.k)}"`;
+      let input;
+      if (c.t === 'area') input = `<textarea ${attr}${ph}>${esc(v)}</textarea>`;
+      else if (c.t === 'select') input = `<select ${attr}><option value=""></option>${c.o.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${v && c.o.indexOf(v) === -1 ? `<option selected>${esc(v)}</option>` : ''}</select>`;
+      else if (c.t === 'check') input = `<input type="checkbox" ${attr}${String(v).toUpperCase() === 'TRUE' || v === true ? ' checked' : ''} style="width:auto">`;
+      else {
+        const liste = { lieu: ' list="uv-chemins"', nom: ' list="uv-noms"', scene: ' list="uv-scenes"' }[c.t] || '';
+        input = `<input type="text" ${attr}${liste}${ph} value="${esc(v)}" autocomplete="off">`;
+      }
+      return `<div class="form-group${large}"><label>${esc(c.k)}${c.req ? ' *' : ''}</label>${input}</div>`;
+    }).join('');
+    openModal('modal-univers');
+    const premier = $('uvf-champs').querySelector('input[type=text], textarea');
+    if (premier) setTimeout(() => premier.focus(), 50);
+  }
+
+  async function validerForm() {
+    const F = UV.form;
+    if (!F) return;
+    const champs = {};
+    $('uvf-champs').querySelectorAll('[data-champ]').forEach(el => {
+      champs[el.dataset.champ] = el.type === 'checkbox' ? el.checked : el.value.trim();
+    });
+
+    const defs = F.type === 'lieu' ? FORMS.lieu.champs : FORMS[F.type].champs;
+    const manquant = defs.find(c => c.req && !champs[c.k]);
+    if (manquant) { showMsg('uvf-err', 'Le champ « ' + manquant.k + ' » est obligatoire.'); return; }
+    const inconnu = defs.find(c => c.t === 'lieu' && champs[c.k] && !UV.d.noeuds[champs[c.k]]);
+    if (inconnu && !confirm('Le lieu « ' + champs[inconnu.k] + ' » n\'existe pas. Enregistrer quand même ?')) return;
+    const sceneInconnue = defs.find(c => c.t === 'scene' && champs[c.k] && !UV.d.scenes.some(s => s.titre === champs[c.k]));
+    if (sceneInconnue && !confirm('La scène « ' + champs[sceneInconnue.k] + ' » n\'existe pas encore. Enregistrer quand même ? (Vous pourrez la créer ensuite.)')) return;
+
+    const btn = $('uvf-ok');
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    let r = null;
+    try {
+      if (F.type === 'lieu' && F.lieu) {
+        r = await appel('modifierLieu', F.lieu.id, champs);
+        if (r) { const l = UV.d.parId[F.lieu.id]; if (l) UV.sel = { chemin: l.chemin }; }
+      } else if (F.type === 'lieu') {
+        const p = F.parent;
+        r = await appel('creerLieu', p.onglet, p.lieu ? p.lieu.id : '', champs);
+        if (r) { const l = UV.d.parId[r.id]; if (l) { UV.sel = { chemin: l.chemin }; ouvrirAncetres(l.chemin); } }
+      } else if (F.item) {
+        r = await appel('majUnivers', ONGLET[F.type], F.item.id, champs);
+        if (r) UV.flash = F.type + '-' + F.item.id;
+      } else {
+        r = await appel('creerElement', ONGLET[F.type], champs);
+        if (r) UV.flash = F.type + '-' + r.id;
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Enregistrer';
+    }
+    if (r) {
+      closeModal('modal-univers');
+      if ($('univers-screen').style.display !== 'none') rendreTout();
+      showToast('✦ Univers mis à jour');
+    }
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  PANNEAU « RÉPONDRE À LA VISITE » SOUS UNE CHRONIQUE
+  // ════════════════════════════════════════════════════════
+  async function panneau() {
+    const ancien = $('univers-panel');
+    if (ancien) ancien.remove();
+    UV.panneau = null;
+    if (!estOrga()) return;
+
+    const chronique = state.currentChronique;
+    const box = document.createElement('div');
+    box.id = 'univers-panel';
+    box.className = 'uv-panel';
+    box.innerHTML = `
+      <div class="section-title">Univers — répondre à la visite</div>
+      <div class="form-group">
+        <label>Lieu où se trouve le personnage</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" id="uvp-lieu" list="uv-chemins" placeholder="Tapez pour chercher un lieu…" autocomplete="off" style="flex:1;min-width:220px">
+          <button class="btn-ghost" data-act="p-univers">🗺 Voir dans l'Univers</button>
+        </div>
+      </div>
+      <div id="uvp-infos" class="uv-panel-infos"><span class="uv-vide">Chargement de l'univers…</span></div>
+      <div class="form-group">
+        <label>Réponse au joueur</label>
+        <textarea id="uvp-reponse" style="min-height:160px"></textarea>
+        <div class="uv-meta" id="uvp-scene"></div>
+      </div>
+      <div class="form-group">
+        <label>Ce qui change dans l'univers (facultatif)</label>
+        <input type="text" id="uvp-fait" placeholder="ex : Elgar se méfie désormais de ce personnage">
+      </div>
+      <button class="btn btn-orga btn-full" id="uvp-envoyer" data-act="p-envoyer">Envoyer la réponse</button>`;
+    $('chroniques-editor-view').appendChild(box);
+    UV.panneau = box;
+    UV.panneauScene = '';
+    UV.panneauChronique = chronique;
+
+    box.addEventListener('click', surClicPanneau);
+    $('uvp-lieu').addEventListener('input', () => majPanneau());
+
+    try {
+      await chargerDonnees();
+    } catch (e) {
+      $('uvp-infos').innerHTML = `<span style="color:var(--red-blood)">${esc(e.message)}</span>`;
+      return;
+    }
+    if (UV.panneau !== box) return;
+
+    // Lieu par défaut : là où le personnage était lors de sa dernière visite
+    const perso = state.perso && state.perso.nomPersonnage;
+    const derniere = UV.d.journal.filter(j => j.perso === perso && j.lieu).pop();
+    if (derniere && UV.d.noeuds[derniere.lieu]) $('uvp-lieu').value = derniere.lieu;
+    majPanneau();
+  }
+
+  function majPanneau() {
+    if (!UV.panneau || !UV.d) return;
+    const ch = $('uvp-lieu').value.trim();
+    const n = UV.d.noeuds[ch];
+    const infos = $('uvp-infos');
+    $('uvp-scene').innerHTML = UV.panneauScene
+      ? `🎭 Scène utilisée : <b>${esc(UV.panneauScene)}</b> <a class="uv-lien" data-act="p-scene-retirer">(retirer)</a>` : '';
+
+    if (!n) {
+      infos.innerHTML = '<span class="uv-vide">Choisissez un lieu pour voir ce qui s\'y trouve.</span>';
+      return;
+    }
+    const l = n.lieu, d = UV.d;
+    const pnj = d.pnj.filter(p => p.lieu === ch);
+    const obj = d.objets.filter(o => o.lieu === ch);
+    const ev  = d.evenements.filter(e => e.lieu === ch);
+    const sc  = d.scenes.filter(s => s.lieu === ch);
+
+    let h = `<div class="uv-h1" style="font-size:1.1rem">${esc(n.nom)}</div>`;
+    if (l && l.description) h += `<div class="uv-desc">${esc(l.description)}</div>`;
+    if (l && l.secret) h += `<div class="uv-secret">🔒 ${esc(l.secret)}</div>`;
+    if (n.enfants.length) {
+      h += `<div class="uv-meta" style="margin-top:8px"><b>Lieux à l'intérieur</b></div><div class="uv-chips" style="margin-top:4px">` +
+        n.enfants.map(c => `<span class="uv-chip" data-act="p-lieu" data-ch="${esc(c.chemin)}">${esc(c.nom)}</span>`).join('') + '</div>';
+    }
+    const parentCh = ch.split(SEP).slice(0, -1).join(SEP);
+    if (d.noeuds[parentCh] && d.noeuds[parentCh].lieu) {
+      h += `<div class="uv-meta" style="margin-top:6px">↑ <a class="uv-lien" data-act="p-lieu" data-ch="${esc(parentCh)}">${esc(dernier(parentCh))}</a></div>`;
+    }
+    UV.ctx = ch;
+    h += section(`Personnages présents (${pnj.length})`, '') + (pnj.map(cartePnj).join('') || '<div class="uv-vide">Personne.</div>');
+    if (obj.length) h += section(`Objets & indices (${obj.length})`, '') + obj.map(carteObjet).join('');
+    if (ev.length) h += section(`Événements (${ev.length})`, '') + ev.map(carteEvenement).join('');
+    h += section(`Scènes préparées (${sc.length})`, '') + (sc.map(s => carteScene(s, true)).join('') || '<div class="uv-vide">Aucune scène préparée ici.</div>');
+    UV.ctx = undefined;
+    infos.innerHTML = h;
+  }
+
+  async function surClicPanneau(e) {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+
+    if (act === 'p-lieu') { $('uvp-lieu').value = el.dataset.ch; majPanneau(); return; }
+    if (act === 'p-univers') {
+      const ch = $('uvp-lieu').value.trim();
+      ouvrir(UV.d && UV.d.noeuds[ch] ? ch : null);
+      return;
+    }
+    if (act === 'p-scene') {
+      const s = UV.d.scenes.find(x => x.id === el.dataset.id);
+      if (!s) return;
+      const zone = $('uvp-reponse');
+      let texte = s.texte || '';
+      const choix = s.choix.filter(c => c.texte).map(c => '• ' + c.texte);
+      if (choix.length) texte += '\n\n' + choix.join('\n');
+      zone.value = (zone.value.trim() ? zone.value.trim() + '\n\n' : '') + texte;
+      UV.panneauScene = s.titre;
+      majPanneau();
+      zone.focus();
+      return;
+    }
+    if (act === 'p-scene-retirer') { UV.panneauScene = ''; majPanneau(); return; }
+    if (act === 'basculer') { await basculer(el); majPanneau(); return; }
+    if (act === 'editer') { formElement(el.dataset.type, trouver(el.dataset.type, el.dataset.id), null); return; }
+    if (act === 'voir') {
+      const x = trouver(el.dataset.type, el.dataset.id);
+      if (x && x.lieu) { $('uvp-lieu').value = x.lieu; majPanneau(); }
+      return;
+    }
+    if (act === 'p-envoyer') { envoyerReponse(el); return; }
+  }
+
+  async function envoyerReponse(btn) {
+    const ch = $('uvp-lieu').value.trim();
+    const lieu = UV.d && UV.d.noeuds[ch] && UV.d.noeuds[ch].lieu;
+    const reponse = $('uvp-reponse').value.trim();
+    if (!lieu || !reponse) { showToast('Choisis un lieu de la liste et écris une réponse.'); return; }
+
+    const chronique = UV.panneauChronique;
+    btn.disabled = true;
+    btn.textContent = 'Envoi…';
+    try {
+      const r = await gs('repondreVisite', state.email, state.perso.idPerso, chronique.idChronique,
+        state.perso.nomPersonnage, lieu.id, reponse, $('uvp-fait').value.trim(), UV.panneauScene);
+      if (!r || !r.ok) { showToast((r && r.msg) || 'Erreur.'); return; }
+      chronique.contenu = r.contenu;
+      $('chr-contenu').value = r.contenu;
+      if (state.cache.fiches[state.perso.idPerso]) {
+        state.cache.fiches[state.perso.idPerso].chroniques = state.chroniques;
+      }
+      $('uvp-reponse').value = '';
+      $('uvp-fait').value = '';
+      UV.panneauScene = '';
+      if (r.univers) appliquerUnivers(r.univers, true);
+      majPanneau();
+      showToast('✦ Réponse envoyée');
+    } catch (e) {
+      showToast('Erreur : ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Envoyer la réponse';
+    }
+  }
+
+  installer();
 })();
