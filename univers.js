@@ -1566,8 +1566,7 @@
 
     // Tableau des joueurs : drapeau rouge, pause, suppression, dates de suivi
     const entete = document.querySelector('#orga-screen .orga-table thead tr');
-    if (entete) entete.innerHTML = '<th>Nom joueur</th><th>Email</th><th>Nb persos</th><th>Créé le</th>' +
-      '<th>Dernière connexion</th><th>Dernière activité</th><th>Dernier mot de passe</th><th>Actions</th>';
+    if (entete) entete.innerHTML = '<th>Joueur</th><th>Email</th><th>Persos</th><th>Suivi</th><th>Actions</th>';
     window.renderTableJoueurs = rendreTableJoueurs;
     $('orga-joueurs-body').addEventListener('click', surClicJoueurs);
 
@@ -1605,10 +1604,20 @@
   function rendreTableJoueurs(list) {
     const tbody = $('orga-joueurs-body');
     if (!list || !list.length) {
-      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px;font-style:italic;color:var(--ink-light);">Aucun joueur.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;font-style:italic;color:var(--ink-light);">Aucun joueur.</td></tr>';
       return;
     }
-    const date = v => `<td style="font-size:0.8rem;color:var(--ink-light)">${esc(String(v || '').trim() || '—')}</td>`;
+    // Suivi : une seule colonne, une ligne par date (jour seulement, l'heure au survol)
+    const ligne = (lib, v) => {
+      const t = String(v || '').trim();
+      const jour = t ? t.split(' ')[0] : '—';
+      return `<div style="white-space:nowrap"${t ? ` title="${esc(t)}"` : ''}><span style="opacity:.7">${lib}</span> ${esc(jour)}</div>`;
+    };
+    const suivi = j => `<td style="font-size:0.78rem;line-height:1.45;color:var(--ink-light)">` +
+      ligne('Créé', j.dateCreation) + ligne('Connexion', j.derniereConnexion) +
+      ligne('Activité', j.derniereActivite) + ligne('Mot de passe', j.dernierMdp) + '</td>';
+    const icone = (act, em, txt, titre, style) =>
+      `<button class="btn btn-sm btn-ghost" style="padding:4px 8px;min-width:0;letter-spacing:0;${style || ''}" title="${titre}" aria-label="${titre}" data-j="${act}" data-email="${em}">${txt}</button>`;
     const point = titre => `<span class="pastille-chr pastille-chr-new" title="${titre}">●</span>`;
     tbody.innerHTML = list.map(j => {
       const nom = `${j.prenomJoueur || ''} ${j.nomJoueur || ''}`.trim();
@@ -1618,14 +1627,18 @@
         <td>${pause ? `<span title="${esc(j.noteCompte || 'Compte en pause')}">🚩</span> ` : ''}${esc(nom)}${pause ? '<div class="uv-meta" style="color:var(--red-blood)">En pause' + (j.noteCompte ? ' — ' + esc(j.noteCompte) : '') + '</div>' : ''}</td>
         <td>${em}</td>
         <td>${j.nbPersos !== undefined ? esc(j.nbPersos) : '—'}</td>
-        ${date(j.dateCreation)}${date(j.derniereConnexion)}${date(j.derniereActivite)}${date(j.dernierMdp)}
-        <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <button class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" data-j="voir" data-email="${em}">Voir persos${vrai(j.notifChronique) ? point('Nouvelle activité non lue dans la chronique') : ''}</button>
-          <button class="btn btn-sm btn-orga" style="display:inline-flex;align-items:center;gap:5px" data-j="message" data-email="${em}">✉ Message${vrai(j.notifMessage) ? point('Nouveau message non lu') : ''}</button>
-          <button class="btn btn-sm btn-ghost" data-j="mdp" data-email="${em}">🔑 Reset MDP</button>
-          <button class="btn btn-sm btn-ghost" data-j="pause" data-email="${em}">${pause ? '▶ Réactiver' : '🚩 Mettre en pause'}</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red-blood)" data-j="suppr" data-email="${em}">🗑 Supprimer</button>
-        </td>
+        ${suivi(j)}
+        <td><div style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:170px">
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-sm" style="flex:1;display:inline-flex;justify-content:center;align-items:center;gap:5px;white-space:nowrap" data-j="voir" data-email="${em}">Persos${vrai(j.notifChronique) ? point('Nouvelle activité non lue dans la chronique') : ''}</button>
+            <button class="btn btn-sm btn-orga" style="flex:1;display:inline-flex;justify-content:center;align-items:center;gap:5px;white-space:nowrap" data-j="message" data-email="${em}">✉ Message${vrai(j.notifMessage) ? point('Nouveau message non lu') : ''}</button>
+          </div>
+          <div style="display:flex;gap:6px;justify-content:space-between">
+            ${icone('mdp', em, '🔑', 'Réinitialiser le mot de passe', 'flex:1')}
+            ${icone('pause', em, pause ? '▶' : '🚩', pause ? 'Réactiver le compte' : 'Mettre le compte en pause', 'flex:1')}
+            ${icone('suppr', em, '🗑', 'Supprimer le compte', 'flex:1;color:var(--red-blood)')}
+          </div>
+        </div></td>
       </tr>`;
     }).join('');
   }
