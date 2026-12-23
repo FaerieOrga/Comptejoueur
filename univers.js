@@ -2081,6 +2081,7 @@
     ['Physionomie', 'b_physionomie'], ['Psychologique', 'b_psychologique'],
     ['Personnalité', 'b_personnalite'], ['Philosophie', 'b_philosophie']
   ];
+  const FP_BASE = ((document.querySelector('script[src*="univers.js"]') || {}).src || location.href).replace(/[^/]*$/, '');
   const FP_COULEURS = { Blanc: '#f4efe2', Bleu: '#3b6ea8', Gris: '#8a8a8a', Jaune: '#e2c044', Marron: '#7a4f2a',
     Noir: '#222', Orange: '#e07b2a', Rose: '#e48aa8', Rouge: '#a8261e', Turquoise: '#2fa7a0', Vert: '#4f8a3a', Violet: '#6d3f8f' };
 
@@ -2125,6 +2126,27 @@
   .fp-cases { display:inline-flex; gap:4px; vertical-align:middle; margin-left:8px; }
   .fp-cases span { width:16px; height:16px; border:1px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-size:0.75rem; background:rgba(255,255,255,0.4); }
   .fp-enreg { position:sticky; bottom:0; display:flex; gap:10px; align-items:center; justify-content:flex-end; padding:10px 0 2px; background:linear-gradient(to top, rgba(236,225,186,0.97) 70%, rgba(236,225,186,0)); z-index:3; }
+  /* Pages du livret à l'écran */
+  .fp-pages { display:flex; flex-direction:column; gap:18px; margin-bottom:18px; }
+  .fp-feuille { position:relative; width:100%; aspect-ratio:297/210; container-type:inline-size; box-shadow:0 2px 10px rgba(0,0,0,0.35); }
+  .fp-feuille > img { position:absolute; left:0; top:0; width:100%; height:100%; display:block; user-select:none; }
+  .fp-recto.etroit { display:flex; flex-direction:column; gap:14px; }
+  .fp-volet { width:100%; aspect-ratio:99/210; overflow:hidden; position:relative; box-shadow:0 2px 10px rgba(0,0,0,0.35); }
+  .fp-volet .fp-feuille { box-shadow:none; }
+  .fp-verso-boite { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .fp-verso-boite .fp-feuille { min-width:760px; }
+  .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; }
+  .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
+  .fp-c b { font-weight:700; }
+  .fp-c.coupe { cursor:pointer; }
+  .fp-c.coupe::after { content:'▾ lire'; position:absolute; right:0; bottom:0; font:italic 600 max(9px, 0.9cqw)/1.3 'IM Fell English',serif; color:#8b1a1a; background:linear-gradient(to right, rgba(236,225,186,0), rgba(236,225,186,0.97) 30%); padding:0 3px 0 14px; }
+  .fp-c.ouvert { height:auto !important; overflow:visible; z-index:6; background:#f3e8c4; box-shadow:0 4px 16px rgba(0,0,0,0.4); padding:0.6cqw 0.8cqw; margin:-0.6cqw -0.8cqw; border:1px solid #b08d4a; font-size:max(13px, 1.15cqw) !important; }
+  .fp-c.ouvert::after { content:'▴ replier'; position:static; display:block; text-align:right; background:none; padding:2px 0 0; }
+  .fp-notes-grille { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:4px 16px; }
+  .fp-compteurs { display:flex; flex-wrap:wrap; gap:10px 24px; margin-bottom:6px; }
+  .fp-compteur { display:flex; align-items:center; gap:6px; }
+  .fp-compteur input { width:64px; text-align:center; font-size:1.05rem; padding:4px; }
+  .fp-compteur button { padding:2px 10px; min-width:0; }
   @media (max-width: 760px) {
     .fp-duo { grid-template-columns:1fr; }
     .fp-table thead { display:none; }
@@ -2148,7 +2170,20 @@
     zone.style.display = 'none';
     $('onglet-bg').insertAdjacentElement('afterend', zone);
     zone.addEventListener('click', surClicFiche);
-    zone.addEventListener('input', e => { if (e.target.dataset.fp) marquerModifie(); });
+    let minuterie = null;
+    zone.addEventListener('input', e => {
+      if (!e.target.dataset.fp) return;
+      marquerModifie();
+      clearTimeout(minuterie); minuterie = setTimeout(majPages, 400);
+    });
+    let minuterieR = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(minuterieR);
+      minuterieR = setTimeout(() => {
+        if (zone.style.display === 'none' || zone.clientWidth === FP.largeur) return;
+        majPages();
+      }, 250);
+    });
 
 
     const showOrigine = window.showOnglet;
@@ -2181,7 +2216,7 @@
   async function chargerFiche(forcer) {
     const zone = $('onglet-fiche');
     if (!state.perso) return;
-    if (FP.data && !forcer && FP.idPerso === state.perso.idPerso) { rendreFiche(); return; }
+    if (FP.data && !forcer && FP.idPerso === state.perso.idPerso) { rendreFichePerso(); return; }
     FP.idPerso = state.perso.idPerso;
     zone.innerHTML = `<div class="uv-vide" style="padding:20px">Lecture de la fiche${forcer ? ' (actualisation)' : ''}…</div>`;
     try {
@@ -2191,13 +2226,95 @@
       if (!r || !r.ok) throw new Error((r && r.msg) || 'Erreur de lecture.');
       FP.data = r;
       FP.modifie = false;
-      rendreFiche();
+      rendreFichePerso();
     } catch (e) {
       zone.innerHTML = `<div class="msg-error" style="display:block">${esc(e.message)}</div>`;
     }
   }
 
-  function rendreFiche() {
+  // ── Les deux pages du livret, communes à l'écran et à l'impression ──
+  // Coordonnées en millimètres sur une page A4 paysage (297 × 210),
+  // mesurées sur le PDF « Fiche perso 1.3 ». Les tailles de texte suivent
+  // la largeur de la page (unités cqw), donc tout s'agrandit ou se réduit avec elle.
+  const FP_Y = { 'Constitution': [29.7, 40.6], 'Dextérité': [40.6, 52.5], 'Physique': [52.5, 64.2], 'Charisme': [64.2, 75.9],
+    'Intellect': [75.9, 87.6], 'Savoir': [87.6, 99.2], 'Héritage culturel': [99.2, 119], 'Caractère': [119, 130.7],
+    "Etat d'esprit": [130.7, 142.4], 'Convictions': [142.4, 154.1], 'Relations': [154.1, 165.7] };
+
+  function notesJeuTexte(n) {
+    return [
+      n.general,
+      ...FP_BASES.map(([base, cle]) => n[cle] ? base + ' : ' + n[cle] : ''),
+      n.b_niveau ? 'Niveau de vie : ' + n.b_niveau : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function pagesFiche(f, n) {
+    const t = s => esc(s || '');
+    const c = (x, y, w, h, html, pt, cls) => html === '' ? '' :
+      `<div class="fp-c${cls ? ' ' + cls : ''}" data-fit="${pt}" style="left:${(x / 2.97).toFixed(3)}%;top:${(y / 2.1).toFixed(3)}%;width:${(w / 2.97).toFixed(3)}%;height:${(h / 2.1).toFixed(3)}%;font-size:${(pt * 0.1188).toFixed(4)}cqw">` +
+      `<div class="fp-in">${html}</div></div>`;
+    const actuel = (cle, max) => n[cle] !== undefined && n[cle] !== '' ? `<b>Actuel : ${t(n[cle])}</b> / ${t(max)}\n` : '';
+
+    const recto = [
+      c(17.8, 40.5, 27, 15.5, t(f.endurance), 24, 'centre'),
+      c(47.5, 42.5, 50, 21, actuel('endActuelle', f.endurance) + t(f.notesEndurance), 8),
+      c(17.8, 88.5, 27, 15.5, t(f.moral), 24, 'centre'),
+      c(47.5, 90, 50, 21.5, actuel('moralActuel', f.moral) + t(f.notesMoral), 8),
+      c(8, 125.5, 90, 9, f.couleurs.map(x => `<b>${t(x.couleur)}</b>${x.sens ? ' (' + t(x.sens) + ')' : ''}`).join(' · ') + (n.couleursJeu ? ' · ' + t(n.couleursJeu) : ''), 8.5),
+      c(13, 161, 79, 42, t(notesJeuTexte(n)), 8),
+      c(109, 37, 80, 126, (f.regles.length ? '<b>' + f.regles.map(t).join('\n') + '</b>\n\n' : '') + t(f.securite), 7),
+      c(156, 171, 38, 8, t(f.nomJoueur), 11),
+      c(218, 172, 58, 8, `<b>${t(f.nomPerso || (state.perso && state.perso.nomPersonnage))}</b>`, 13)
+    ].join('');
+
+    let verso = '';
+    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
+    for (let i = 0; i < Math.min(nbNeutres, 7); i++) verso += c(212.2 + i * 7.45, 9.7, 6, 6, '✗', 11, 'centre');
+    if (f.neutresObligatoires) verso += c(52, 15.2, 80, 5.5, '<b>Obligation : ' + t(f.neutresObligatoires).replace(/[()]/g, '').trim() + '</b>', 8.5);
+    f.caracs.forEach(k => {
+      const y = FP_Y[k.nom];
+      if (!y) return;
+      const h = y[1] - y[0] - 0.8;
+      const details = k.details.filter(x => !/^Aucun choix secondaire/i.test(x));
+      if (k.nom === 'Physique') {               // sur la fiche, la description prend toute la ligne
+        verso += c(68, y[0] + 0.5, 191.5, h, t(k.trait), 8);
+        return;
+      }
+      verso += c(68, y[0] + 0.4, 28.2, h, `<b>${t(k.trait)}</b>`, 8.5, 'centre');
+      verso += c(98, y[0] + 0.7, 161.5, h - 0.4, t(details.join('\n')), 8);
+      if (k.neutre) verso += c(261, y[0] + 0.4, 27, h, '✗', 14, 'centre');
+    });
+    const r = f.ressources || {};
+    verso += c(68, 166.3, 28.2, 10.8, `<b>${t(r.troc)}</b>`, 9, 'centre');
+    verso += c(131, 166.6, 129, 10.4, t(r.texte), 7.5);
+    verso += c(68, 178, 28.2, 16.5, f.encombrement ? `Encombrement\n<b>${t(f.encombrement)}</b>` : '', 7.5, 'centre');
+    verso += c(97.6, 178, 90, 16.5, t(f.paquetage.join(' · ')), 7.5);
+    verso += c(190.2, 185.2, 70, 9.4, t(r.propositions), 7);
+    return { recto, verso };
+  }
+
+  // Réduit le texte des cases trop remplies ; à l'écran, si ça ne suffit pas,
+  // la case devient « rétractable » : un clic l'ouvre en entier.
+  function ajusterCases(racine, minPt, ecran) {
+    racine.querySelectorAll('.fp-c[data-fit]').forEach(el => {
+      el.classList.remove('coupe', 'ouvert');
+      let base = parseFloat(el.dataset.fit);
+      // à l'écran, texte d'au moins 11 pixels (9,5 au plus serré) : au-delà, la case se replie
+      if (ecran) {
+        const pxParPt = (el.closest('.fp-feuille').clientWidth || 1000) * 0.001188;
+        base = Math.max(base, 11 / pxParPt);
+        minPt = Math.max(5.5, 9.5 / pxParPt);
+      }
+      let pt = base;
+      el.style.fontSize = (pt * 0.1188) + 'cqw';
+      while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > minPt) {
+        pt -= 0.25; el.style.fontSize = (pt * 0.1188) + 'cqw';
+      }
+      if (ecran && el.scrollHeight > el.clientHeight + 1) el.classList.add('coupe');
+    });
+  }
+
+  function rendreFichePerso() {
     const zone = $('onglet-fiche');
     const d = FP.data || {};
     const f = d.fiche, n = d.notes || {};
@@ -2226,104 +2343,58 @@
       return;
     }
 
-    const jauge = (titre, max, cle, noteSheet) => `
-      <div class="fp-lib">${titre}</div>
-      <div class="fp-jauge">
-        <div class="fp-max">${esc(max || '—')}<small>max</small></div>
-        <div>
-          <div class="fp-actuel">Actuel :
-            <button class="btn btn-sm btn-ghost" data-fp-act="moins" data-cle="${cle}">−</button>
-            <input type="number" data-fp="${cle}" value="${esc(n[cle] != null && n[cle] !== '' ? n[cle] : '')}" placeholder="${esc(max || '')}">
-            <button class="btn btn-sm btn-ghost" data-fp-act="plus" data-cle="${cle}">+</button>
-          </div>
-          ${noteSheet ? `<div class="fp-sheet-note" style="margin-top:4px">${esc(noteSheet)}</div>` : ''}
-        </div>
-      </div>`;
+    const champ = (cle, lib, ph, zoneTexte) => `<div class="fp-lib">${lib}</div>` + (zoneTexte
+      ? `<textarea class="fp-zone" data-fp="${cle}" placeholder="${esc(ph)}">${esc(n[cle] || '')}</textarea>`
+      : `<input type="text" data-fp="${cle}" value="${esc(n[cle] || '')}" placeholder="${esc(ph)}">`);
+    const compteur = (cle, lib, max) => `<div class="fp-compteur"><span class="fp-lib" style="margin:0">${lib} (max ${esc(max || '—')})</span>
+        <button class="btn btn-sm btn-ghost" data-fp-act="moins" data-cle="${cle}">−</button>
+        <input type="number" data-fp="${cle}" value="${esc(n[cle] != null ? n[cle] : '')}" placeholder="${esc(max || '')}">
+        <button class="btn btn-sm btn-ghost" data-fp-act="plus" data-cle="${cle}">+</button></div>`;
 
-    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
-    const nbOblig = parseInt((String(f.neutresObligatoires).match(/\d+/) || [2])[0], 10);
-    const cases = Array.from({ length: Math.max(7, nbNeutres) }, (_, i) =>
-      `<span>${i < nbNeutres ? '✗' : ''}</span>`).join('');
-
-    let lignes = '';
-    FP_BASES.forEach(([base, cle]) => {
-      const cs = f.caracs.filter(c => c.base === base);
-      if (!cs.length) return;
-      lignes += `<tr class="fp-base"><td colspan="4">${esc(base)}</td></tr>`;
-      cs.forEach(c => {
-        lignes += `<tr><td>${esc(c.nom)}</td><td class="fp-trait">${esc(c.trait || '—')}</td>
-          <td class="fp-prero">${c.details.filter(x => !/^Aucun choix secondaire/i.test(x)).map(x => `<div><div class="fp-txt">${esc(x)}</div><span class="fp-suite" data-fp-act="suite">lire la suite ▾</span></div>`).join('')}</td>
-          <td class="fp-neutre">${c.neutre ? '✓' : ''}</td></tr>`;
-      });
-      lignes += `<tr class="fp-note-base"><td colspan="4"><div class="fp-lib" style="margin-top:2px">Notes de jeu — ${esc(base)}</div>
-        <textarea data-fp="${cle}" placeholder="Ce qui a changé en jeu (gains, pertes, événements…)">${esc(n[cle] || '')}</textarea></td></tr>`;
-    });
-
-    const r = f.ressources || {};
     zone.innerHTML = barre + `
-      <div class="fp-grille">
-        <div class="fp-haut">
-          <div class="fp-carte">
-            <div class="fp-nom">${esc(f.nomPerso || state.perso.nomPersonnage || '—')}</div>
-            ${f.nomJoueur ? `<div class="uv-meta">Joué par ${esc(f.nomJoueur)}</div>` : ''}
-            ${f.typePerso ? `<div class="uv-meta">${esc(f.typePerso)}</div>` : ''}
-            ${f.savoirFaire.length ? `<div class="fp-lib">Savoir-faire</div><div>${f.savoirFaire.map(esc).join('<br>')}</div>` : ''}
-          </div>
-          <div class="fp-carte">
-            <h3>Endurance et moral</h3>
-            ${jauge('Endurance', f.endurance, 'endActuelle', f.notesEndurance)}
-            ${jauge('Moral', f.moral, 'moralActuel', f.notesMoral)}
-          </div>
-          <div class="fp-carte">
-            <h3>Couleur(s) de la personnalité</h3>
-            ${f.couleurs.length ? f.couleurs.map(c => `<div class="fp-couleur"><span class="fp-pastille" style="background:${FP_COULEURS[c.couleur] || 'transparent'}"></span>
-              <div><b>${esc(c.couleur)}</b>${c.sens ? `<div class="fp-sheet-note">${esc(c.sens)}</div>` : ''}</div></div>`).join('')
-              : '<div class="uv-vide">Aucune couleur choisie.</div>'}
-            <div class="fp-lib">Couleurs gagnées ou changées en jeu</div>
-            <input type="text" data-fp="couleursJeu" value="${esc(n.couleursJeu || '')}" placeholder="ex : Bleu, gagné à Lunaria 2027">
-          </div>
-          <div class="fp-carte">
-            <h3>Résumé des règles</h3>
-            ${f.regles.length ? `<ul class="fp-regles" style="padding-left:18px;margin:0">${f.regles.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="uv-vide">Aucune règle particulière.</div>'}
-            ${f.securite ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-family:'Cinzel',serif;font-size:0.75rem;letter-spacing:1px">Sécurité et rappels de jeu</summary><div class="fp-securite">${esc(f.securite)}</div></details>` : ''}
-          </div>
-        </div>
-        <div>
-          <div class="fp-carte">
-            <h3 style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
-              <span>Traits</span>
-              <span style="font-size:0.72rem;letter-spacing:0.5px;text-transform:none">Traits neutres choisis : ${nbNeutres}${nbOblig ? ' / ' + nbOblig + ' obligatoires' : ''}<span class="fp-cases">${cases}</span></span>
-            </h3>
-            <table class="fp-table">
-              <thead><tr><th>Caractéristique</th><th>Trait</th><th>Prérogatives et notes</th><th style="text-align:center">Neutre</th></tr></thead>
-              <tbody>${lignes}</tbody>
-            </table>
-          </div>
-          <div class="fp-duo">
-          <div class="fp-carte">
-            <h3>Niveau de vie</h3>
-            <div class="fp-lib">Ressources</div>
-            <div><b>${esc(r.troc || '—')}</b>${r.texte ? ` — ${esc(r.texte)}` : ''}</div>
-            ${r.propositions ? `<div class="fp-lib">Propositions et possessions du joueur</div><div class="fp-sheet-note">${esc(r.propositions)}</div>` : ''}
-            <div class="fp-lib">Paquetage${f.encombrement ? ` — encombrement ${esc(f.encombrement)}` : ''}</div>
-            ${f.paquetage.length ? `<ul style="margin:0;padding-left:18px">${f.paquetage.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="uv-vide">Rien de choisi.</div>'}
-            <div class="fp-lib">Notes de jeu — lunaires, objets gagnés ou perdus</div>
-            <textarea class="fp-zone" data-fp="b_niveau" placeholder="ex : +3 lunaires (vente de la dague), a perdu la torche">${esc(n.b_niveau || '')}</textarea>
-          </div>
-          <div class="fp-carte">
-            <h3>Notes de jeu</h3>
-            <textarea class="fp-zone" style="min-height:120px" data-fp="general" placeholder="Événements marquants, blessures, rencontres… (GN, JdR, chroniques)">${esc(n.general || '')}</textarea>
-          </div>
-          </div>
-        </div>
+      <div class="fp-pages">
+        <div class="fp-recto"></div>
+        <div class="fp-verso-boite"><div class="fp-feuille fp-verso"><img src="${FP_BASE}fiche-verso.jpg" alt=""><div class="fp-cases-page"></div></div></div>
       </div>
-      <div class="fp-enreg">
-        <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + esc(n.majLe) : ''}</span>
-        <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
+      <div class="fp-carte fp-notes-jeu">
+        <h3>Notes de jeu <span class="uv-meta" style="text-transform:none;letter-spacing:0">— ce qui change en GN, JdR ou chronique. Elles s'ajoutent au livret, la fiche Google Sheet ne bouge pas.</span></h3>
+        <div class="fp-compteurs">${compteur('endActuelle', 'Endurance actuelle', f.endurance)}${compteur('moralActuel', 'Moral actuel', f.moral)}</div>
+        <div class="fp-notes-grille">
+          <div>${champ('general', 'Notes générales', 'Événements marquants, blessures, rencontres…', true)}</div>
+          <div>${champ('b_niveau', 'Niveau de vie — lunaires, objets gagnés ou perdus', 'ex : +3 lunaires (vente de la dague)', true)}</div>
+          ${FP_BASES.map(([base, cle]) => `<div>${champ(cle, base, 'Ce qui a changé…', true)}</div>`).join('')}
+          <div>${champ('couleursJeu', 'Couleurs gagnées ou changées en jeu', 'ex : Bleu, gagné à Lunaria 2027')}</div>
+        </div>
+        <div class="fp-enreg">
+          <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + esc(n.majLe) : ''}</span>
+          <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
+        </div>
       </div>`;
-    requestAnimationFrame(() => zone.querySelectorAll('.fp-txt').forEach(el => {
-      if (el.scrollHeight > el.clientHeight + 2) el.nextElementSibling.classList.add('visible');
-    }));
+    majPages();
+  }
+
+  // Met à jour les deux pages (à l'ouverture et quand on tape une note)
+  function majPages() {
+    const zone = $('onglet-fiche');
+    const f = FP.data && FP.data.fiche;
+    if (!f || !zone.querySelector('.fp-pages')) return;
+    const n = notesEnCours();
+    const p = pagesFiche(f, n);
+    const etroit = zone.clientWidth < 700;
+    FP.largeur = zone.clientWidth;
+    const feuilleRecto = decal => `<div class="fp-feuille"${decal ? ` style="width:300%;margin-left:-${decal}00%"` : ''}><img src="${FP_BASE}fiche-recto.jpg" alt="">${p.recto}</div>`;
+    zone.querySelector('.fp-recto').innerHTML = etroit
+      ? [2, 0, 1].map(i => `<div class="fp-volet">${feuilleRecto(i || '0')}</div>`).join('')   // couverture, intérieur, résumé
+      : feuilleRecto('');
+    zone.querySelector('.fp-recto').classList.toggle('etroit', etroit);
+    zone.querySelector('.fp-cases-page').innerHTML = p.verso;
+    requestAnimationFrame(() => ajusterCases(zone.querySelector('.fp-pages'), 5.5, true));
+  }
+
+  function notesEnCours() {
+    const n = Object.assign({}, (FP.data && FP.data.notes) || {});
+    document.querySelectorAll('#onglet-fiche [data-fp]').forEach(el => { n[el.dataset.fp] = el.value; });
+    return n;
   }
 
   function marquerModifie() {
@@ -2333,24 +2404,26 @@
   }
 
   async function surClicFiche(e) {
+    const caseTxt = e.target.closest('.fp-c.coupe');
+    if (caseTxt) {
+      const ouvrir = !caseTxt.classList.contains('ouvert');
+      document.querySelectorAll('#onglet-fiche .fp-c.ouvert').forEach(x => x.classList.remove('ouvert'));
+      if (ouvrir) caseTxt.classList.add('ouvert');
+      return;
+    }
     const b = e.target.closest('[data-fp-act]');
     if (!b) return;
     const act = b.dataset.fpAct;
     if (act === 'actualiser') return chargerFiche(true);
-    if (act === 'changer-lien') { const d = FP.data; FP.data = Object.assign({}, d, { lien: '' }); rendreFiche(); FP.data = d; $('fp-lien').value = d.lien || ''; return; }
-    if (act === 'annuler-lien') return rendreFiche();
+    if (act === 'changer-lien') { const d = FP.data; FP.data = Object.assign({}, d, { lien: '' }); rendreFichePerso(); FP.data = d; $('fp-lien').value = d.lien || ''; return; }
+    if (act === 'annuler-lien') return rendreFichePerso();
     if (act === 'imprimer') return imprimerLivret();
-    if (act === 'suite') {
-      const txt = b.previousElementSibling;
-      const ouvert = txt.classList.toggle('ouvert');
-      b.textContent = ouvert ? 'replier ▴' : 'lire la suite ▾';
-      return;
-    }
     if (act === 'plus' || act === 'moins') {
       const inp = document.querySelector(`#onglet-fiche [data-fp="${b.dataset.cle}"]`);
       const base = inp.value === '' ? (parseInt(inp.placeholder, 10) || 0) : (parseInt(inp.value, 10) || 0);
       inp.value = Math.max(0, base + (act === 'plus' ? 1 : -1));
       marquerModifie();
+      majPages();
       return;
     }
     if (act === 'lien') {
@@ -2362,7 +2435,7 @@
         const r = await gs('setLienFiche', emailFiche(), state.perso.idPerso, lien);
         if (!r || !r.ok) throw new Error((r && r.msg) || 'Erreur.');
         FP.data = r;
-        rendreFiche();
+        rendreFichePerso();
         showToast('✦ Fiche reliée');
       } catch (ex) {
         err.textContent = ex.message; err.style.display = 'block';
@@ -2396,56 +2469,9 @@
   function imprimerLivret() {
     const f = FP.data && FP.data.fiche;
     if (!f) return;
-    // notes en cours (même non enregistrées)
-    const n = Object.assign({}, FP.data.notes || {});
-    document.querySelectorAll('#onglet-fiche [data-fp]').forEach(el => { n[el.dataset.fp] = el.value; });
-
-    const c = (x, y, w, h, html, taille, extra) =>
-      `<div class="fp-c${extra ? ' ' + extra : ''}" data-fit="${taille}" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm;font-size:${taille}pt">${extra === 'centre' ? '<div>' + html + '</div>' : html}</div>`;
+    const n = notesEnCours();
     const t = s => esc(s || '');
-    const actuel = (cle, max) => n[cle] !== undefined && n[cle] !== '' ? `<b>Actuel : ${t(n[cle])}</b> / ${t(max)}\n` : '';
-
-    const notesJeu = [
-      n.general,
-      ...FP_BASES.map(([base, cle]) => n[cle] ? base + ' : ' + n[cle] : ''),
-      n.b_niveau ? 'Niveau de vie : ' + n.b_niveau : ''
-    ].filter(Boolean).join('\n');
-
-    const recto = [
-      c(17.8, 40.5, 27, 15.5, t(f.endurance), 24, 'centre'),
-      c(47.5, 42.5, 50, 21, actuel('endActuelle', f.endurance) + t(f.notesEndurance), 8),
-      c(17.8, 88.5, 27, 15.5, t(f.moral), 24, 'centre'),
-      c(47.5, 90, 50, 21.5, actuel('moralActuel', f.moral) + t(f.notesMoral), 8),
-      c(8, 125.5, 90, 9, f.couleurs.map(x => `<b>${t(x.couleur)}</b>${x.sens ? ' (' + t(x.sens) + ')' : ''}`).join(' · ') + (n.couleursJeu ? ' · ' + t(n.couleursJeu) : ''), 8.5),
-      c(13, 161, 79, 42, t(notesJeu), 8),
-      c(109, 37, 80, 126, (f.regles.length ? '<b>' + f.regles.map(t).join('\n') + '</b>\n\n' : '') + t(f.securite), 7),
-      c(156, 171, 38, 8, t(f.nomJoueur), 11),
-      c(218, 172, 58, 8, `<b>${t(f.nomPerso || state.perso.nomPersonnage)}</b>`, 13)
-    ].join('');
-
-    // Lignes du tableau (haut et bas en mm) dans l'ordre des caractéristiques
-    const Y = { 'Constitution': [29.7, 40.6], 'Dextérité': [40.6, 52.5], 'Physique': [52.5, 64.2], 'Charisme': [64.2, 75.9],
-      'Intellect': [75.9, 87.6], 'Savoir': [87.6, 99.2], 'Héritage culturel': [99.2, 119], 'Caractère': [119, 130.7],
-      "Etat d'esprit": [130.7, 142.4], 'Convictions': [142.4, 154.1], 'Relations': [154.1, 165.7] };
-    let verso = '';
-    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
-    for (let i = 0; i < Math.min(nbNeutres, 7); i++) verso += c(212.2 + i * 7.45, 9.7, 6, 6, '✗', 11, 'centre');
-    verso += c(52, 15.2, 80, 5.5, '<b>Obligation : ' + t(f.neutresObligatoires).replace(/[()]/g, '').trim() + '</b>', 8.5);
-    f.caracs.forEach(k => {
-      const y = Y[k.nom];
-      if (!y) return;
-      const h = y[1] - y[0] - 0.8;
-      verso += c(68, y[0] + 0.4, 28.2, h, `<b>${t(k.trait)}</b>`, 8.5, 'centre');
-      verso += c(98, y[0] + 0.7, 161.5, h - 0.4, t(k.details.join('\n')), 8);
-      if (k.neutre) verso += c(261, y[0] + 0.4, 27, h, '✗', 14, 'centre');
-    });
-    const r = f.ressources || {};
-    verso += c(68, 166.3, 28.2, 10.8, `<b>${t(r.troc)}</b>`, 9, 'centre');
-    verso += c(131, 166.6, 129, 10.4, t(r.texte), 7);
-    verso += c(68, 178, 28.2, 16.5, f.encombrement ? `Encombrement\n<b>${t(f.encombrement)}</b>` : '', 7.5, 'centre');
-    verso += c(97.6, 178, 90, 16.5, t(f.paquetage.join(' · ')), 7.5);
-    verso += c(190.2, 185.2, 70, 9.4, t(r.propositions), 7);
-
+    const { recto, verso } = pagesFiche(f, n);
     const dossier = (document.querySelector('script[src*="univers.js"]') || {}).src || location.href;
     const base = dossier.replace(/[^/]*$/, '');
     const titre = 'Fiche perso — ' + (f.nomPerso || state.perso.nomPersonnage || '');
@@ -2467,7 +2493,8 @@
         html, body { margin:0; padding:0; background:#777; }
         .fp-page { position:relative; width:297mm; height:210mm; overflow:hidden; margin:0 auto 8mm; background:#fff; page-break-after:always; break-after:page; }
         .fp-page:last-child { page-break-after:auto; break-after:auto; margin-bottom:0; }
-        .fp-page > img { position:absolute; left:0; top:0; width:297mm; height:210mm; }
+        .fp-feuille { position:absolute; left:0; top:0; width:297mm; height:210mm; container-type:inline-size; }
+        .fp-feuille > img { position:absolute; left:0; top:0; width:100%; height:100%; }
         .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; }
         .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
         .fp-c b { font-weight:700; }
@@ -2475,14 +2502,14 @@
         @media print { html, body { background:none; } .aide { display:none; } .fp-page { margin:0; } }
       </style></head><body>
       <div class="aide">Imprimez en A4 paysage, marges « Aucune », échelle 100 %, recto-verso retournement bord court.</div>
-      <div class="fp-page"><img src="fiche-recto.jpg" alt="">${recto}</div>
-      <div class="fp-page"><img src="fiche-verso.jpg" alt="">${verso}</div>
+      <div class="fp-page"><div class="fp-feuille"><img src="fiche-recto.jpg" alt="">${recto}</div></div>
+      <div class="fp-page"><div class="fp-feuille"><img src="fiche-verso.jpg" alt="">${verso}</div></div>
       <script>
         function ajuster() {
           document.querySelectorAll('[data-fit]').forEach(function (el) {
             var pt = parseFloat(el.dataset.fit);
             while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > 4.5) {
-              pt -= 0.25; el.style.fontSize = pt + 'pt';
+              pt -= 0.25; el.style.fontSize = (pt * 0.1188) + 'cqw';
             }
           });
         }
