@@ -2089,74 +2089,86 @@
   .fp-barre { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:16px; }
   .fp-statut { font-family:'Cinzel',serif; font-size:0.78rem; letter-spacing:1px; padding:5px 10px; border:1px solid var(--gold); border-radius:3px; background:rgba(255,255,255,0.35); }
   .fp-statut.ok { border-color:#4f7a3a; color:#355a26; }
-  .fp-grille > .fp-haut { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px; align-items:start; margin-bottom:16px; }
-  .fp-grille > .fp-haut > .fp-carte { margin-bottom:0; height:100%; box-sizing:border-box; }
-  .fp-duo { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
-  .fp-prero .fp-txt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
-  .fp-prero .fp-txt.ouvert { display:block; }
-  .fp-suite { display:none; font-size:0.78rem; color:var(--red-blood); cursor:pointer; margin-top:2px; font-style:italic; }
-  .fp-suite.visible { display:inline-block; }
   .fp-carte { background:rgba(255,255,255,0.32); border:1px solid rgba(107,76,30,0.35); border-radius:4px; padding:14px 16px; margin-bottom:16px; }
-  .fp-carte h3 { font-family:'Cinzel',serif; font-size:0.85rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--ink); margin:0 0 10px; border-bottom:1px solid rgba(107,76,30,0.3); padding-bottom:6px; }
-  .fp-nom { font-family:'Cinzel',serif; font-size:1.35rem; color:var(--ink); line-height:1.2; }
-  .fp-jauge { display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; margin-bottom:12px; }
-  .fp-max { width:64px; height:64px; border:2px solid var(--brown,#6b4c1e); border-radius:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(255,255,255,0.45); font-family:'Cinzel',serif; font-size:1.7rem; line-height:1; }
-  .fp-max small { font-size:0.55rem; letter-spacing:1px; margin-top:4px; text-transform:uppercase; }
-  .fp-actuel { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .fp-actuel input { width:60px; text-align:center; font-size:1.1rem; padding:4px; }
-  .fp-actuel button { padding:2px 10px; min-width:0; }
-  .fp-sheet-note { font-family:'IM Fell English',serif; font-size:0.92rem; font-style:italic; color:var(--ink-light); white-space:pre-wrap; }
-  .fp-couleur { display:flex; gap:10px; align-items:flex-start; margin-bottom:6px; }
-  .fp-pastille { width:18px; height:18px; border-radius:50%; border:1px solid rgba(0,0,0,0.35); flex:none; margin-top:3px; }
-  .fp-regles li { margin-bottom:4px; font-size:0.95rem; }
-  .fp-securite { white-space:pre-wrap; font-size:0.85rem; line-height:1.45; margin-top:8px; }
-  .fp-table { width:100%; border-collapse:collapse; font-size:0.93rem; }
-  .fp-table th:nth-child(1) { width:14%; } .fp-table th:nth-child(2) { width:16%; } .fp-table th:nth-child(4) { width:54px; }
-  .fp-table th { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; text-align:left; padding:6px 8px; border-bottom:2px solid var(--gold); }
-  .fp-table td { padding:7px 8px; border-bottom:1px solid rgba(107,76,30,0.2); vertical-align:top; }
-  .fp-base td { font-family:'Cinzel',serif; font-size:0.8rem; letter-spacing:1.5px; text-transform:uppercase; background:rgba(107,76,30,0.1); }
-  .fp-trait { font-weight:600; white-space:pre-wrap; }
-  .fp-prero { white-space:pre-wrap; line-height:1.4; font-size:0.9rem; }
-  .fp-prero div + div { margin-top:4px; padding-top:4px; border-top:1px dotted rgba(107,76,30,0.3); }
-  .fp-neutre { text-align:center; color:#355a26; font-weight:700; }
-  .fp-note-base td { border-bottom:1px solid rgba(107,76,30,0.35); }
-  .fp-note-base textarea, .fp-zone { width:100%; min-height:44px; font-size:0.92rem; background:rgba(255,253,240,0.6); border:1px dashed rgba(107,76,30,0.45); }
-  .fp-zone { min-height:80px; }
-  .fp-lib { font-family:'Cinzel',serif; font-size:0.68rem; letter-spacing:1px; text-transform:uppercase; color:var(--ink-light); margin:8px 0 3px; }
-  .fp-cases { display:inline-flex; gap:4px; vertical-align:middle; margin-left:8px; }
-  .fp-cases span { width:16px; height:16px; border:1px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-size:0.75rem; background:rgba(255,255,255,0.4); }
+  .fp-carte h3 { font-family:'Cinzel',serif; font-size:0.85rem; letter-spacing:1.5px; text-transform:uppercase; margin:0 0 10px; }
+
+  /* Livret à l'écran : même disposition que la fiche papier */
+  .fp-livret { --encre:#2a1d0c; --trait:#4a3416; color:var(--encre); font-family:'IM Fell English',Georgia,serif; }
+  .fp-recto2, .fp-verso2 { background:rgba(250,242,215,0.55); border:1px solid var(--trait); box-shadow:inset 0 0 40px rgba(120,80,20,0.25), 0 2px 8px rgba(0,0,0,0.2); margin-bottom:18px; }
+  .fp-recto2 { display:grid; grid-template-columns:1fr 1fr 1fr; }
+  .fp-volet2 { padding:16px 18px 20px; min-width:0; }
+  .fp-volet2 + .fp-volet2 { border-left:1px solid rgba(74,52,22,0.6); }
+  .fp-titre { font-family:'Fondamento','IM Fell English',serif; font-size:1.25rem; margin:14px 0 6px; padding-bottom:2px; border-bottom:1px solid rgba(74,52,22,0.45); width:fit-content; padding-right:30px; }
+  .fp-volet2 > .fp-titre:first-child { margin-top:0; }
+  .fp-grand-titre { font-family:'Fondamento','IM Fell English',serif; font-size:2rem; text-align:center; margin:10px 0 24px; line-height:1.1; }
+  .fp-depart { font-style:italic; font-size:0.9rem; margin:-2px 0 6px 28px; }
+  .fp-jauge2 { display:flex; gap:12px; align-items:flex-start; margin-bottom:4px; }
+  .fp-boite { width:70px; height:70px; flex:none; border:2px solid var(--trait); background:rgba(255,253,240,0.7); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:inset 0 0 0 3px rgba(255,253,240,0.7), inset 0 0 0 4px rgba(74,52,22,0.35); }
+  .fp-boite span { font-size:1.9rem; line-height:1; }
+  .fp-boite small { font-family:'Fondamento',serif; font-size:0.72rem; margin-top:4px; }
+  .fp-jauge-notes { flex:1; min-width:0; }
+  .fp-actuel { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .fp-actuel input { width:54px; text-align:center; font-size:1.05rem; padding:3px; }
+  .fp-actuel button { padding:2px 9px; min-width:0; }
+  .fp-petit { font-size:0.88rem; font-style:italic; opacity:0.85; white-space:pre-wrap; }
+  .fp-couleur { display:flex; gap:8px; align-items:flex-start; margin-bottom:6px; }
+  .fp-pastille { width:16px; height:16px; border-radius:50%; border:1px solid rgba(0,0,0,0.4); flex:none; margin-top:3px; }
+  .fp-note { width:100%; box-sizing:border-box; font-family:'IM Fell English',Georgia,serif; font-size:0.95rem; background:rgba(255,253,240,0.6); border:1px dashed rgba(74,52,22,0.5); padding:6px 8px; margin-top:4px; }
+  .fp-cadre { border:1px solid var(--trait); box-shadow:inset 0 0 0 3px rgba(255,253,240,0.6), inset 0 0 0 4px rgba(74,52,22,0.3); background:rgba(255,253,240,0.6); padding:10px 12px; }
+  textarea.fp-cadre { border-style:solid; }
+  .fp-regles2 { font-size:0.9rem; line-height:1.4; }
+  .fp-regles-auto { font-weight:700; margin-bottom:8px; }
+  .fp-valeur { font-size:1.1rem; padding:2px 0 0 6px; }
+  .fp-nom2 { font-size:1.45rem; font-weight:700; }
+  .fp-couv { display:flex; flex-direction:column; justify-content:center; }
+  .fp-decoupe { background-repeat:no-repeat; -webkit-mask-image:radial-gradient(ellipse at center, #000 60%, transparent 80%); mask-image:radial-gradient(ellipse at center, #000 60%, transparent 80%); }
+  .fp-replie + .fp-replie { margin-top:5px; padding-top:5px; border-top:1px dotted rgba(74,52,22,0.4); }
+  .fp-txt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; white-space:pre-wrap; }
+  .fp-txt.fp-long { -webkit-line-clamp:12; }
+  .fp-txt.ouvert { display:block; }
+  .fp-suite { display:none; font-size:0.8rem; color:#8b1a1a; cursor:pointer; font-style:italic; }
+  .fp-suite.visible { display:inline-block; }
+  .fp-verso2 { padding:12px 14px 16px; }
+  .fp-neutres { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; font-size:0.9rem; }
+  .fp-cases { display:inline-flex; gap:4px; vertical-align:middle; margin-left:6px; }
+  .fp-cases span { width:17px; height:17px; border:1px solid var(--trait); display:inline-flex; align-items:center; justify-content:center; font-size:0.8rem; background:rgba(255,253,240,0.6); font-family:serif; }
+  .fp-table-boite { overflow-x:auto; }
+  .fp-table2 { width:100%; border-collapse:collapse; border:2.5px solid var(--trait); font-size:0.95rem; line-height:1.38; }
+  .fp-table2 th { font-family:'Fondamento',serif; font-weight:400; font-size:1.05rem; padding:5px 8px; border:1.5px solid var(--trait); background:rgba(255,253,240,0.5); }
+  .fp-table2 td { padding:6px 9px; border:1px solid rgba(74,52,22,0.55); vertical-align:middle; background:rgba(255,253,240,0.35); }
+  .fp-table2 th:nth-child(1) { width:11%; } .fp-table2 th:nth-child(2) { width:12%; } .fp-table2 th:nth-child(3) { width:13%; } .fp-table2 th:nth-child(5) { width:8%; }
+  .fp-c-base { font-family:'Fondamento',serif; font-size:1.08rem; text-align:center; border-bottom:2.5px solid var(--trait) !important; border-right:1.5px solid var(--trait) !important; }
+  .fp-c-carac { font-family:'Fondamento',serif; font-size:1.02rem; text-align:center; }
+  .fp-c-trait { font-weight:700; text-align:center; }
+  .fp-c-coche { text-align:center; font-size:1.25rem; font-family:serif; }
+  .fp-l-note td { background:rgba(255,253,240,0.15); padding:3px 9px 7px; border-bottom:2.5px solid var(--trait); }
+  .fp-l-note .fp-note { margin-top:2px; min-height:34px; font-size:0.88rem; }
+  .fp-possessions > div + div { margin-top:4px; }
   .fp-enreg { position:sticky; bottom:0; display:flex; gap:10px; align-items:center; justify-content:flex-end; padding:10px 0 2px; background:linear-gradient(to top, rgba(236,225,186,0.97) 70%, rgba(236,225,186,0)); z-index:3; }
-  /* Pages du livret à l'écran */
-  .fp-pages { display:flex; flex-direction:column; gap:18px; margin-bottom:18px; }
-  .fp-feuille { position:relative; width:100%; aspect-ratio:297/210; container-type:inline-size; box-shadow:0 2px 10px rgba(0,0,0,0.35); }
-  .fp-feuille > img { position:absolute; left:0; top:0; width:100%; height:100%; display:block; user-select:none; }
-  .fp-recto.etroit { display:flex; flex-direction:column; gap:14px; }
-  .fp-volet { width:100%; aspect-ratio:99/210; overflow:hidden; position:relative; box-shadow:0 2px 10px rgba(0,0,0,0.35); }
-  .fp-volet .fp-feuille { box-shadow:none; }
-  .fp-verso-boite { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  .fp-verso-boite .fp-feuille { min-width:760px; }
-  .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; }
-  .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
-  .fp-c b { font-weight:700; }
-  .fp-c.coupe { cursor:pointer; }
-  .fp-c.coupe::after { content:'▾ lire'; position:absolute; right:0; bottom:0; font:italic 600 max(9px, 0.9cqw)/1.3 'IM Fell English',serif; color:#8b1a1a; background:linear-gradient(to right, rgba(236,225,186,0), rgba(236,225,186,0.97) 30%); padding:0 3px 0 14px; }
-  .fp-c.ouvert { height:auto !important; overflow:visible; z-index:6; background:#f3e8c4; box-shadow:0 4px 16px rgba(0,0,0,0.4); padding:0.6cqw 0.8cqw; margin:-0.6cqw -0.8cqw; border:1px solid #b08d4a; font-size:max(13px, 1.15cqw) !important; }
-  .fp-c.ouvert::after { content:'▴ replier'; position:static; display:block; text-align:right; background:none; padding:2px 0 0; }
-  .fp-notes-grille { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:4px 16px; }
-  .fp-compteurs { display:flex; flex-wrap:wrap; gap:10px 24px; margin-bottom:6px; }
-  .fp-compteur { display:flex; align-items:center; gap:6px; }
-  .fp-compteur input { width:64px; text-align:center; font-size:1.05rem; padding:4px; }
-  .fp-compteur button { padding:2px 10px; min-width:0; }
-  @media (max-width: 760px) {
-    .fp-duo { grid-template-columns:1fr; }
-    .fp-table thead { display:none; }
-    .fp-table tr:not(.fp-base):not(.fp-note-base) td { display:block; border:none; padding:2px 6px; }
-    .fp-table tr:not(.fp-base):not(.fp-note-base) td:first-child { padding-top:8px; font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; color:var(--ink-light); }
-    .fp-table tr:not(.fp-base):not(.fp-note-base) { display:block; border-bottom:1px solid rgba(107,76,30,0.2); padding-bottom:6px; }
-    .fp-neutre { text-align:left; }
-  }`;
+  @media (max-width: 900px) {
+    .fp-recto2 { grid-template-columns:1fr; }
+    .fp-volet2 + .fp-volet2 { border-left:none; border-top:1px solid rgba(74,52,22,0.6); }
+    .fp-couv { order:-1; }
+  }
+  @media (max-width: 640px) {
+    .fp-table2 thead { display:none; }
+    .fp-table2, .fp-table2 tbody, .fp-table2 tr, .fp-table2 td { display:block; width:auto; }
+    .fp-table2 { border-width:1.5px; }
+    .fp-table2 td { border:none; border-bottom:1px solid rgba(74,52,22,0.2); }
+    .fp-c-base { text-align:left; background:rgba(74,52,22,0.12) !important; border-bottom:1px solid var(--trait) !important; }
+    .fp-c-carac { text-align:left; padding-bottom:0 !important; border-bottom:none !important; opacity:0.8; }
+    .fp-c-trait { text-align:left; padding-top:0 !important; border-bottom:none !important; }
+    .fp-c-coche:empty { display:none !important; }
+    .fp-c-coche::before { content:'Trait neutre '; font-size:0.85rem; font-family:'IM Fell English',serif; }
+    .fp-c-coche { text-align:left; }
+  }
+  `;
 
   function installerFichePerso() {
+    const police = document.createElement('link');
+    police.rel = 'stylesheet';
+    police.href = 'https://fonts.googleapis.com/css2?family=Fondamento:ital@0;1&display=swap';
+    document.head.appendChild(police);
     const style = document.createElement('style');
     style.textContent = FP_CSS;
     document.head.appendChild(style);
@@ -2170,19 +2182,9 @@
     zone.style.display = 'none';
     $('onglet-bg').insertAdjacentElement('afterend', zone);
     zone.addEventListener('click', surClicFiche);
-    let minuterie = null;
     zone.addEventListener('input', e => {
       if (!e.target.dataset.fp) return;
       marquerModifie();
-      clearTimeout(minuterie); minuterie = setTimeout(majPages, 400);
-    });
-    let minuterieR = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(minuterieR);
-      minuterieR = setTimeout(() => {
-        if (zone.style.display === 'none' || zone.clientWidth === FP.largeur) return;
-        majPages();
-      }, 250);
     });
 
 
@@ -2293,27 +2295,7 @@
     return { recto, verso };
   }
 
-  // Réduit le texte des cases trop remplies ; à l'écran, si ça ne suffit pas,
-  // la case devient « rétractable » : un clic l'ouvre en entier.
-  function ajusterCases(racine, minPt, ecran) {
-    racine.querySelectorAll('.fp-c[data-fit]').forEach(el => {
-      el.classList.remove('coupe', 'ouvert');
-      let base = parseFloat(el.dataset.fit);
-      // à l'écran, texte d'au moins 11 pixels (9,5 au plus serré) : au-delà, la case se replie
-      if (ecran) {
-        const pxParPt = (el.closest('.fp-feuille').clientWidth || 1000) * 0.001188;
-        base = Math.max(base, 11 / pxParPt);
-        minPt = Math.max(5.5, 9.5 / pxParPt);
-      }
-      let pt = base;
-      el.style.fontSize = (pt * 0.1188) + 'cqw';
-      while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > minPt) {
-        pt -= 0.25; el.style.fontSize = (pt * 0.1188) + 'cqw';
-      }
-      if (ecran && el.scrollHeight > el.clientHeight + 1) el.classList.add('coupe');
-    });
-  }
-
+  // Vue écran : même disposition que le livret (3 volets + tableau), en texte lisible
   function rendreFichePerso() {
     const zone = $('onglet-fiche');
     const d = FP.data || {};
@@ -2343,52 +2325,102 @@
       return;
     }
 
-    const champ = (cle, lib, ph, zoneTexte) => `<div class="fp-lib">${lib}</div>` + (zoneTexte
-      ? `<textarea class="fp-zone" data-fp="${cle}" placeholder="${esc(ph)}">${esc(n[cle] || '')}</textarea>`
-      : `<input type="text" data-fp="${cle}" value="${esc(n[cle] || '')}" placeholder="${esc(ph)}">`);
-    const compteur = (cle, lib, max) => `<div class="fp-compteur"><span class="fp-lib" style="margin:0">${lib} (max ${esc(max || '—')})</span>
-        <button class="btn btn-sm btn-ghost" data-fp-act="moins" data-cle="${cle}">−</button>
-        <input type="number" data-fp="${cle}" value="${esc(n[cle] != null ? n[cle] : '')}" placeholder="${esc(max || '')}">
-        <button class="btn btn-sm btn-ghost" data-fp-act="plus" data-cle="${cle}">+</button></div>`;
-
-    zone.innerHTML = barre + `
-      <div class="fp-pages">
-        <div class="fp-recto"></div>
-        <div class="fp-verso-boite"><div class="fp-feuille fp-verso"><img src="${FP_BASE}fiche-verso.jpg" alt=""><div class="fp-cases-page"></div></div></div>
-      </div>
-      <div class="fp-carte fp-notes-jeu">
-        <h3>Notes de jeu <span class="uv-meta" style="text-transform:none;letter-spacing:0">— ce qui change en GN, JdR ou chronique. Elles s'ajoutent au livret, la fiche Google Sheet ne bouge pas.</span></h3>
-        <div class="fp-compteurs">${compteur('endActuelle', 'Endurance actuelle', f.endurance)}${compteur('moralActuel', 'Moral actuel', f.moral)}</div>
-        <div class="fp-notes-grille">
-          <div>${champ('general', 'Notes générales', 'Événements marquants, blessures, rencontres…', true)}</div>
-          <div>${champ('b_niveau', 'Niveau de vie — lunaires, objets gagnés ou perdus', 'ex : +3 lunaires (vente de la dague)', true)}</div>
-          ${FP_BASES.map(([base, cle]) => `<div>${champ(cle, base, 'Ce qui a changé…', true)}</div>`).join('')}
-          <div>${champ('couleursJeu', 'Couleurs gagnées ou changées en jeu', 'ex : Bleu, gagné à Lunaria 2027')}</div>
-        </div>
-        <div class="fp-enreg">
-          <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + esc(n.majLe) : ''}</span>
-          <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
+    const t = s => esc(s || '');
+    const replie = (txt, cls) => txt ? `<div class="fp-replie"><div class="fp-txt${cls ? ' ' + cls : ''}">${t(txt)}</div><span class="fp-suite" data-fp-act="suite">lire la suite ▾</span></div>` : '';
+    const note = (cle, ph) => `<textarea class="fp-note" data-fp="${cle}" rows="2" placeholder="${esc(ph)}">${t(n[cle])}</textarea>`;
+    const jauge = (titre, depart, max, cle, noteSheet) => `
+      <div class="fp-titre">${titre} :</div>
+      <div class="fp-depart">Points de départ : ${depart}.</div>
+      <div class="fp-jauge2">
+        <div class="fp-boite"><span>${t(max || '—')}</span><small>Niveau max</small></div>
+        <div class="fp-jauge-notes">
+          <div class="fp-actuel">Actuel :
+            <button class="btn btn-sm btn-ghost" data-fp-act="moins" data-cle="${cle}">−</button>
+            <input type="number" data-fp="${cle}" value="${t(n[cle] != null ? n[cle] : '')}" placeholder="${t(max)}">
+            <button class="btn btn-sm btn-ghost" data-fp-act="plus" data-cle="${cle}">+</button>
+          </div>
+          ${noteSheet ? `<div class="fp-petit">${t(noteSheet)}</div>` : ''}
         </div>
       </div>`;
-    majPages();
-  }
 
-  // Met à jour les deux pages (à l'ouverture et quand on tape une note)
-  function majPages() {
-    const zone = $('onglet-fiche');
-    const f = FP.data && FP.data.fiche;
-    if (!f || !zone.querySelector('.fp-pages')) return;
-    const n = notesEnCours();
-    const p = pagesFiche(f, n);
-    const etroit = zone.clientWidth < 700;
-    FP.largeur = zone.clientWidth;
-    const feuilleRecto = decal => `<div class="fp-feuille"${decal ? ` style="width:300%;margin-left:-${decal}00%"` : ''}><img src="${FP_BASE}fiche-recto.jpg" alt="">${p.recto}</div>`;
-    zone.querySelector('.fp-recto').innerHTML = etroit
-      ? [2, 0, 1].map(i => `<div class="fp-volet">${feuilleRecto(i || '0')}</div>`).join('')   // couverture, intérieur, résumé
-      : feuilleRecto('');
-    zone.querySelector('.fp-recto').classList.toggle('etroit', etroit);
-    zone.querySelector('.fp-cases-page').innerHTML = p.verso;
-    requestAnimationFrame(() => ajusterCases(zone.querySelector('.fp-pages'), 5.5, true));
+    // ── Recto : volet gauche, volet central, couverture
+    const voletGauche = `<div class="fp-volet2">
+        ${jauge('Endurance', 3, f.endurance, 'endActuelle', f.notesEndurance)}
+        ${jauge('Moral', 5, f.moral, 'moralActuel', f.notesMoral)}
+        <div class="fp-titre">Couleur(s) de la personnalité :</div>
+        ${f.couleurs.length ? f.couleurs.map(c => `<div class="fp-couleur"><span class="fp-pastille" style="background:${FP_COULEURS[c.couleur] || 'transparent'}"></span>
+          <div><b>${t(c.couleur)}</b>${c.sens ? ` <span class="fp-petit">(${t(c.sens)})</span>` : ''}</div></div>`).join('') : '<div class="fp-petit">Aucune couleur choisie.</div>'}
+        <input type="text" class="fp-note" data-fp="couleursJeu" value="${t(n.couleursJeu)}" placeholder="Couleur gagnée ou changée en jeu…">
+        <div class="fp-titre">Notes :</div>
+        <textarea class="fp-note fp-cadre" data-fp="general" rows="6" placeholder="Événements marquants, blessures, rencontres… (GN, JdR, chroniques)">${t(n.general)}</textarea>
+      </div>`;
+    const voletCentre = `<div class="fp-volet2">
+        <div class="fp-titre">Résumé des règles :</div>
+        <div class="fp-cadre fp-regles2">
+          ${f.regles.length ? `<div class="fp-regles-auto">${f.regles.map(t).join('<br>')}</div>` : ''}
+          ${f.securite ? replie(f.securite, 'fp-long') : ''}
+        </div>
+        <div class="fp-titre">Nom joueuse/joueur :</div>
+        <div class="fp-valeur">${t(f.nomJoueur || '—')}</div>
+      </div>`;
+    const voletCouv = `<div class="fp-volet2 fp-couv">
+<div class="fp-decoupe" style="aspect-ratio:345/140;background-image:url(${FP_BASE}fiche-recto.jpg);background-size:339.1% auto;background-position:98.42% 16.74%;width:92%;margin:0 auto 6px"></div>
+        <div class="fp-decoupe" style="aspect-ratio:250/260;background-image:url(${FP_BASE}fiche-recto.jpg);background-size:468.0% auto;background-position:93.48% 58.20%;width:60%;margin:0 auto 10px"></div>
+        <div class="fp-titre">Nom :</div>
+        <div class="fp-valeur fp-nom2">${t(f.nomPerso || state.perso.nomPersonnage || '—')}</div>
+        ${f.typePerso ? `<div class="fp-petit">${t(f.typePerso)}</div>` : ''}
+        ${f.savoirFaire.length ? `<div class="fp-titre" style="margin-top:14px">Savoir-faire :</div><div class="fp-valeur">${f.savoirFaire.map(t).join('<br>')}</div>` : ''}
+      </div>`;
+
+    // ── Verso : le tableau, mêmes colonnes que le livret
+    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
+    const nbOblig = parseInt((String(f.neutresObligatoires).match(/\d+/) || [2])[0], 10);
+    const cases = Array.from({ length: 7 }, (_, i) => `<span>${i < nbNeutres ? '✗' : ''}</span>`).join('');
+    let lignes = '';
+    FP_BASES.forEach(([base, cle]) => {
+      const cs = f.caracs.filter(c => c.base === base);
+      if (!cs.length) return;
+      cs.forEach((c, i) => {
+        const details = c.details.filter(x => !/^Aucun choix secondaire/i.test(x));
+        const tete = i === 0 ? `<td class="fp-c-base" rowspan="${cs.length + 1}">${t(base)}</td>` : '';
+        if (c.nom === 'Physique') {
+          lignes += `<tr>${tete}<td class="fp-c-carac">${t(c.nom)}</td><td colspan="2">${replie(c.trait)}</td><td class="fp-c-coche"></td></tr>`;
+          return;
+        }
+        lignes += `<tr>${tete}<td class="fp-c-carac">${t(c.nom)}</td><td class="fp-c-trait">${t(c.trait || '—').replace(/\n/g, '<br>')}</td>
+          <td>${details.map(x => replie(x)).join('')}</td><td class="fp-c-coche">${c.neutre ? '✗' : ''}</td></tr>`;
+      });
+      lignes += `<tr class="fp-l-note"><td colspan="4">${note(cle, 'Notes de jeu — ' + base + ' : ce qui a changé en jeu…')}</td></tr>`;
+    });
+    const r = f.ressources || {};
+    lignes += `<tr><td class="fp-c-base" rowspan="3">Niveau de vie</td><td class="fp-c-carac">Ressources</td>
+        <td class="fp-c-trait">${t(r.troc || '—')}</td><td colspan="2">${t(r.texte)}</td></tr>
+      <tr><td class="fp-c-carac">Possessions</td><td class="fp-c-trait">${f.encombrement ? 'Encombrement<br>' + t(f.encombrement) : ''}</td>
+        <td colspan="2"><div class="fp-possessions"><div><b>Paquetage :</b> ${t(f.paquetage.join(' · ') || '—')}</div>
+        ${r.propositions ? `<div><b>Proposition du joueur :</b> ${t(r.propositions)}</div>` : ''}</div></td></tr>
+      <tr class="fp-l-note"><td colspan="4">${note('b_niveau', 'Notes de jeu — lunaires, objets gagnés ou perdus…')}</td></tr>`;
+
+    zone.innerHTML = barre + `
+      <div class="fp-livret">
+        <div class="fp-recto2">${voletGauche}${voletCentre}${voletCouv}</div>
+        <div class="fp-verso2">
+          <div class="fp-neutres">
+            <span><b>Obligation : ${nbOblig} traits neutres obligatoires</b></span>
+            <span class="fp-titre" style="margin:0">Traits neutres choisis <small>(${nbNeutres})</small> <span class="fp-cases">${cases}</span></span>
+          </div>
+          <div class="fp-table-boite"><table class="fp-table2">
+            <thead><tr><th>Bases</th><th>Caractéristiques</th><th>Traits</th><th>Prérogatives et notes</th><th>Coches traits neutre</th></tr></thead>
+            <tbody>${lignes}</tbody>
+          </table></div>
+        </div>
+      </div>
+      <div class="fp-enreg">
+        <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + t(n.majLe) : ''}</span>
+        <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
+      </div>`;
+    requestAnimationFrame(() => zone.querySelectorAll('.fp-txt').forEach(el => {
+      if (el.scrollHeight > el.clientHeight + 2) el.nextElementSibling.classList.add('visible');
+    }));
   }
 
   function notesEnCours() {
@@ -2404,13 +2436,6 @@
   }
 
   async function surClicFiche(e) {
-    const caseTxt = e.target.closest('.fp-c.coupe');
-    if (caseTxt) {
-      const ouvrir = !caseTxt.classList.contains('ouvert');
-      document.querySelectorAll('#onglet-fiche .fp-c.ouvert').forEach(x => x.classList.remove('ouvert'));
-      if (ouvrir) caseTxt.classList.add('ouvert');
-      return;
-    }
     const b = e.target.closest('[data-fp-act]');
     if (!b) return;
     const act = b.dataset.fpAct;
@@ -2418,12 +2443,16 @@
     if (act === 'changer-lien') { const d = FP.data; FP.data = Object.assign({}, d, { lien: '' }); rendreFichePerso(); FP.data = d; $('fp-lien').value = d.lien || ''; return; }
     if (act === 'annuler-lien') return rendreFichePerso();
     if (act === 'imprimer') return imprimerLivret();
+    if (act === 'suite') {
+      const ouvert = b.previousElementSibling.classList.toggle('ouvert');
+      b.textContent = ouvert ? 'replier ▴' : 'lire la suite ▾';
+      return;
+    }
     if (act === 'plus' || act === 'moins') {
       const inp = document.querySelector(`#onglet-fiche [data-fp="${b.dataset.cle}"]`);
       const base = inp.value === '' ? (parseInt(inp.placeholder, 10) || 0) : (parseInt(inp.value, 10) || 0);
       inp.value = Math.max(0, base + (act === 'plus' ? 1 : -1));
       marquerModifie();
-      majPages();
       return;
     }
     if (act === 'lien') {
