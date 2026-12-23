@@ -2088,7 +2088,13 @@
   .fp-barre { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:16px; }
   .fp-statut { font-family:'Cinzel',serif; font-size:0.78rem; letter-spacing:1px; padding:5px 10px; border:1px solid var(--gold); border-radius:3px; background:rgba(255,255,255,0.35); }
   .fp-statut.ok { border-color:#4f7a3a; color:#355a26; }
-  .fp-grille { display:grid; grid-template-columns:minmax(240px,1fr) 2.2fr; gap:18px; align-items:start; }
+  .fp-grille > .fp-haut { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px; align-items:start; margin-bottom:16px; }
+  .fp-grille > .fp-haut > .fp-carte { margin-bottom:0; height:100%; box-sizing:border-box; }
+  .fp-duo { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  .fp-prero .fp-txt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  .fp-prero .fp-txt.ouvert { display:block; }
+  .fp-suite { display:none; font-size:0.78rem; color:var(--red-blood); cursor:pointer; margin-top:2px; font-style:italic; }
+  .fp-suite.visible { display:inline-block; }
   .fp-carte { background:rgba(255,255,255,0.32); border:1px solid rgba(107,76,30,0.35); border-radius:4px; padding:14px 16px; margin-bottom:16px; }
   .fp-carte h3 { font-family:'Cinzel',serif; font-size:0.85rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--ink); margin:0 0 10px; border-bottom:1px solid rgba(107,76,30,0.3); padding-bottom:6px; }
   .fp-nom { font-family:'Cinzel',serif; font-size:1.35rem; color:var(--ink); line-height:1.2; }
@@ -2104,12 +2110,12 @@
   .fp-regles li { margin-bottom:4px; font-size:0.95rem; }
   .fp-securite { white-space:pre-wrap; font-size:0.85rem; line-height:1.45; margin-top:8px; }
   .fp-table { width:100%; border-collapse:collapse; font-size:0.93rem; }
-  .fp-table th:nth-child(1) { width:17%; } .fp-table th:nth-child(2) { width:19%; } .fp-table th:nth-child(4) { width:54px; }
+  .fp-table th:nth-child(1) { width:14%; } .fp-table th:nth-child(2) { width:16%; } .fp-table th:nth-child(4) { width:54px; }
   .fp-table th { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; text-align:left; padding:6px 8px; border-bottom:2px solid var(--gold); }
   .fp-table td { padding:7px 8px; border-bottom:1px solid rgba(107,76,30,0.2); vertical-align:top; }
   .fp-base td { font-family:'Cinzel',serif; font-size:0.8rem; letter-spacing:1.5px; text-transform:uppercase; background:rgba(107,76,30,0.1); }
   .fp-trait { font-weight:600; white-space:pre-wrap; }
-  .fp-prero { white-space:pre-wrap; line-height:1.45; }
+  .fp-prero { white-space:pre-wrap; line-height:1.4; font-size:0.9rem; }
   .fp-prero div + div { margin-top:4px; padding-top:4px; border-top:1px dotted rgba(107,76,30,0.3); }
   .fp-neutre { text-align:center; color:#355a26; font-weight:700; }
   .fp-note-base td { border-bottom:1px solid rgba(107,76,30,0.35); }
@@ -2120,26 +2126,12 @@
   .fp-cases span { width:16px; height:16px; border:1px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-size:0.75rem; background:rgba(255,255,255,0.4); }
   .fp-enreg { position:sticky; bottom:0; display:flex; gap:10px; align-items:center; justify-content:flex-end; padding:10px 0 2px; background:linear-gradient(to top, rgba(236,225,186,0.97) 70%, rgba(236,225,186,0)); z-index:3; }
   @media (max-width: 760px) {
-    .fp-grille { grid-template-columns:1fr; }
+    .fp-duo { grid-template-columns:1fr; }
     .fp-table thead { display:none; }
     .fp-table tr:not(.fp-base):not(.fp-note-base) td { display:block; border:none; padding:2px 6px; }
     .fp-table tr:not(.fp-base):not(.fp-note-base) td:first-child { padding-top:8px; font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; color:var(--ink-light); }
     .fp-table tr:not(.fp-base):not(.fp-note-base) { display:block; border-bottom:1px solid rgba(107,76,30,0.2); padding-bottom:6px; }
     .fp-neutre { text-align:left; }
-  }
-  /* ── Impression du livret ── */
-  #fp-impression { position:absolute; left:-99999px; top:0; }
-    .fp-page { position:relative; width:297mm; height:210mm; overflow:hidden; page-break-after:always; break-after:page; }
-    .fp-page:last-child { page-break-after:auto; break-after:auto; }
-    .fp-page > img { position:absolute; inset:0; width:297mm; height:210mm; }
-    .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
-    .fp-c b { font-weight:700; }
-  @media print {
-    @page { size: A4 landscape; margin: 0; }
-    body.fp-imprime > *:not(#fp-impression) { display:none !important; }
-    body.fp-imprime { background:none !important; margin:0; padding:0; }
-    body.fp-imprime #fp-impression { position:static; }
   }`;
 
   function installerFichePerso() {
@@ -2158,9 +2150,6 @@
     zone.addEventListener('click', surClicFiche);
     zone.addEventListener('input', e => { if (e.target.dataset.fp) marquerModifie(); });
 
-    const imp = document.createElement('div');
-    imp.id = 'fp-impression';
-    document.body.appendChild(imp);
 
     const showOrigine = window.showOnglet;
     window.showOnglet = function (id, btn) {
@@ -2185,7 +2174,6 @@
       if (!p || p.idPerso !== FP.idPerso) { FP.data = null; FP.idPerso = p ? p.idPerso : null; FP.modifie = false; zone.innerHTML = ''; }
     };
     window.addEventListener('beforeunload', e => { if (FP.modifie) { e.preventDefault(); e.returnValue = ''; } });
-    window.addEventListener('afterprint', () => document.body.classList.remove('fp-imprime'));
   }
 
   function emailFiche() { return (state.perso && state.perso.email) || state.email; }
@@ -2264,7 +2252,7 @@
       lignes += `<tr class="fp-base"><td colspan="4">${esc(base)}</td></tr>`;
       cs.forEach(c => {
         lignes += `<tr><td>${esc(c.nom)}</td><td class="fp-trait">${esc(c.trait || '—')}</td>
-          <td class="fp-prero">${c.details.map(x => `<div>${esc(x)}</div>`).join('')}</td>
+          <td class="fp-prero">${c.details.filter(x => !/^Aucun choix secondaire/i.test(x)).map(x => `<div><div class="fp-txt">${esc(x)}</div><span class="fp-suite" data-fp-act="suite">lire la suite ▾</span></div>`).join('')}</td>
           <td class="fp-neutre">${c.neutre ? '✓' : ''}</td></tr>`;
       });
       lignes += `<tr class="fp-note-base"><td colspan="4"><div class="fp-lib" style="margin-top:2px">Notes de jeu — ${esc(base)}</div>
@@ -2274,7 +2262,7 @@
     const r = f.ressources || {};
     zone.innerHTML = barre + `
       <div class="fp-grille">
-        <div>
+        <div class="fp-haut">
           <div class="fp-carte">
             <div class="fp-nom">${esc(f.nomPerso || state.perso.nomPersonnage || '—')}</div>
             ${f.nomJoueur ? `<div class="uv-meta">Joué par ${esc(f.nomJoueur)}</div>` : ''}
@@ -2311,6 +2299,7 @@
               <tbody>${lignes}</tbody>
             </table>
           </div>
+          <div class="fp-duo">
           <div class="fp-carte">
             <h3>Niveau de vie</h3>
             <div class="fp-lib">Ressources</div>
@@ -2325,12 +2314,16 @@
             <h3>Notes de jeu</h3>
             <textarea class="fp-zone" style="min-height:120px" data-fp="general" placeholder="Événements marquants, blessures, rencontres… (GN, JdR, chroniques)">${esc(n.general || '')}</textarea>
           </div>
+          </div>
         </div>
       </div>
       <div class="fp-enreg">
         <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + esc(n.majLe) : ''}</span>
         <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
       </div>`;
+    requestAnimationFrame(() => zone.querySelectorAll('.fp-txt').forEach(el => {
+      if (el.scrollHeight > el.clientHeight + 2) el.nextElementSibling.classList.add('visible');
+    }));
   }
 
   function marquerModifie() {
@@ -2347,6 +2340,12 @@
     if (act === 'changer-lien') { const d = FP.data; FP.data = Object.assign({}, d, { lien: '' }); rendreFiche(); FP.data = d; $('fp-lien').value = d.lien || ''; return; }
     if (act === 'annuler-lien') return rendreFiche();
     if (act === 'imprimer') return imprimerLivret();
+    if (act === 'suite') {
+      const txt = b.previousElementSibling;
+      const ouvert = txt.classList.toggle('ouvert');
+      b.textContent = ouvert ? 'replier ▴' : 'lire la suite ▾';
+      return;
+    }
     if (act === 'plus' || act === 'moins') {
       const inp = document.querySelector(`#onglet-fiche [data-fp="${b.dataset.cle}"]`);
       const base = inp.value === '' ? (parseInt(inp.placeholder, 10) || 0) : (parseInt(inp.value, 10) || 0);
@@ -2447,24 +2446,52 @@
     verso += c(97.6, 178, 90, 16.5, t(f.paquetage.join(' · ')), 7.5);
     verso += c(190.2, 185.2, 70, 9.4, t(r.propositions), 7);
 
-    const imp = $('fp-impression');
     const dossier = (document.querySelector('script[src*="univers.js"]') || {}).src || location.href;
     const base = dossier.replace(/[^/]*$/, '');
-    imp.innerHTML = `<div class="fp-page"><img src="${base}fiche-recto.jpg" alt="">${recto}</div>
-      <div class="fp-page"><img src="${base}fiche-verso.jpg" alt="">${verso}</div>`;
-
-    const images = [...imp.querySelectorAll('img')];
-    Promise.all(images.map(im => im.complete ? 1 : new Promise(ok => { im.onload = im.onerror = ok; }))).then(() => {
-      document.body.classList.add('fp-imprime');   // n'agit qu'à l'impression
-      // réduit la taille du texte des cases trop remplies
-      imp.querySelectorAll('[data-fit]').forEach(el => {
-        let pt = parseFloat(el.dataset.fit);
-        while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > 4.5) {
-          pt -= 0.25; el.style.fontSize = pt + 'pt';
+    const titre = 'Fiche perso — ' + (f.nomPerso || state.perso.nomPersonnage || '');
+    // Cadre à part (invisible) : seules les deux pages, sans les styles de l'appli
+    const ancien = document.getElementById('fp-cadre-impression');
+    if (ancien) ancien.remove();
+    const cadre = document.createElement('iframe');
+    cadre.id = 'fp-cadre-impression';
+    cadre.setAttribute('aria-hidden', 'true');
+    cadre.style.cssText = 'position:fixed;left:-10000px;top:0;width:297mm;height:210mm;border:0;';
+    document.body.appendChild(cadre);
+    const w = cadre.contentWindow;
+    w.document.open();
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>${t(titre)}</title>
+      <base href="${base}">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap">
+      <style>
+        @page { size: 297mm 210mm; margin: 0; }
+        html, body { margin:0; padding:0; background:#777; }
+        .fp-page { position:relative; width:297mm; height:210mm; overflow:hidden; margin:0 auto 8mm; background:#fff; page-break-after:always; break-after:page; }
+        .fp-page:last-child { page-break-after:auto; break-after:auto; margin-bottom:0; }
+        .fp-page > img { position:absolute; left:0; top:0; width:297mm; height:210mm; }
+        .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; }
+        .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
+        .fp-c b { font-weight:700; }
+        .aide { font:14px sans-serif; color:#fff; text-align:center; padding:10px; }
+        @media print { html, body { background:none; } .aide { display:none; } .fp-page { margin:0; } }
+      </style></head><body>
+      <div class="aide">Imprimez en A4 paysage, marges « Aucune », échelle 100 %, recto-verso retournement bord court.</div>
+      <div class="fp-page"><img src="fiche-recto.jpg" alt="">${recto}</div>
+      <div class="fp-page"><img src="fiche-verso.jpg" alt="">${verso}</div>
+      <script>
+        function ajuster() {
+          document.querySelectorAll('[data-fit]').forEach(function (el) {
+            var pt = parseFloat(el.dataset.fit);
+            while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > 4.5) {
+              pt -= 0.25; el.style.fontSize = pt + 'pt';
+            }
+          });
         }
-      });
-      setTimeout(() => window.print(), 50);
-    });
+        var imgs = [].slice.call(document.images);
+        Promise.all(imgs.map(function (im) { return im.complete ? 1 : new Promise(function (ok) { im.onload = im.onerror = ok; }); }))
+          .then(function () { return document.fonts ? document.fonts.ready : 1; })
+          .then(function () { ajuster(); window.pret = true; setTimeout(function () { window.focus(); window.print(); }, 100); });
+      <\/script></body></html>`);
+    w.document.close();
   }
 
   installer();
