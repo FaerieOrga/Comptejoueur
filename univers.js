@@ -345,6 +345,7 @@
     installerSavoirFaire();
     installerGestion();
     installerPiedDePage();
+    installerFichePerso();
 
     // Panneau sous les chroniques
     const ouvrirChroniqueOrigine = window.ouvrirChronique;
@@ -2069,6 +2070,401 @@
         </div>
       </div>`;
     }).join('');
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  ONGLET « FICHE PERSO » : la fiche Google Sheet du joueur,
+  //  lue en direct, avec des notes de jeu et l'impression du livret
+  // ════════════════════════════════════════════════════════
+  const FP = { data: null, idPerso: null, modifie: false, enCours: null };
+  const FP_BASES = [
+    ['Physionomie', 'b_physionomie'], ['Psychologique', 'b_psychologique'],
+    ['Personnalité', 'b_personnalite'], ['Philosophie', 'b_philosophie']
+  ];
+  const FP_COULEURS = { Blanc: '#f4efe2', Bleu: '#3b6ea8', Gris: '#8a8a8a', Jaune: '#e2c044', Marron: '#7a4f2a',
+    Noir: '#222', Orange: '#e07b2a', Rose: '#e48aa8', Rouge: '#a8261e', Turquoise: '#2fa7a0', Vert: '#4f8a3a', Violet: '#6d3f8f' };
+
+  const FP_CSS = `
+  .fp-barre { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:16px; }
+  .fp-statut { font-family:'Cinzel',serif; font-size:0.78rem; letter-spacing:1px; padding:5px 10px; border:1px solid var(--gold); border-radius:3px; background:rgba(255,255,255,0.35); }
+  .fp-statut.ok { border-color:#4f7a3a; color:#355a26; }
+  .fp-grille { display:grid; grid-template-columns:minmax(240px,1fr) 2.2fr; gap:18px; align-items:start; }
+  .fp-carte { background:rgba(255,255,255,0.32); border:1px solid rgba(107,76,30,0.35); border-radius:4px; padding:14px 16px; margin-bottom:16px; }
+  .fp-carte h3 { font-family:'Cinzel',serif; font-size:0.85rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--ink); margin:0 0 10px; border-bottom:1px solid rgba(107,76,30,0.3); padding-bottom:6px; }
+  .fp-nom { font-family:'Cinzel',serif; font-size:1.35rem; color:var(--ink); line-height:1.2; }
+  .fp-jauge { display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; margin-bottom:12px; }
+  .fp-max { width:64px; height:64px; border:2px solid var(--brown,#6b4c1e); border-radius:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(255,255,255,0.45); font-family:'Cinzel',serif; font-size:1.7rem; line-height:1; }
+  .fp-max small { font-size:0.55rem; letter-spacing:1px; margin-top:4px; text-transform:uppercase; }
+  .fp-actuel { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .fp-actuel input { width:60px; text-align:center; font-size:1.1rem; padding:4px; }
+  .fp-actuel button { padding:2px 10px; min-width:0; }
+  .fp-sheet-note { font-family:'IM Fell English',serif; font-size:0.92rem; font-style:italic; color:var(--ink-light); white-space:pre-wrap; }
+  .fp-couleur { display:flex; gap:10px; align-items:flex-start; margin-bottom:6px; }
+  .fp-pastille { width:18px; height:18px; border-radius:50%; border:1px solid rgba(0,0,0,0.35); flex:none; margin-top:3px; }
+  .fp-regles li { margin-bottom:4px; font-size:0.95rem; }
+  .fp-securite { white-space:pre-wrap; font-size:0.85rem; line-height:1.45; margin-top:8px; }
+  .fp-table { width:100%; border-collapse:collapse; font-size:0.93rem; }
+  .fp-table th:nth-child(1) { width:17%; } .fp-table th:nth-child(2) { width:19%; } .fp-table th:nth-child(4) { width:54px; }
+  .fp-table th { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; text-align:left; padding:6px 8px; border-bottom:2px solid var(--gold); }
+  .fp-table td { padding:7px 8px; border-bottom:1px solid rgba(107,76,30,0.2); vertical-align:top; }
+  .fp-base td { font-family:'Cinzel',serif; font-size:0.8rem; letter-spacing:1.5px; text-transform:uppercase; background:rgba(107,76,30,0.1); }
+  .fp-trait { font-weight:600; white-space:pre-wrap; }
+  .fp-prero { white-space:pre-wrap; line-height:1.45; }
+  .fp-prero div + div { margin-top:4px; padding-top:4px; border-top:1px dotted rgba(107,76,30,0.3); }
+  .fp-neutre { text-align:center; color:#355a26; font-weight:700; }
+  .fp-note-base td { border-bottom:1px solid rgba(107,76,30,0.35); }
+  .fp-note-base textarea, .fp-zone { width:100%; min-height:44px; font-size:0.92rem; background:rgba(255,253,240,0.6); border:1px dashed rgba(107,76,30,0.45); }
+  .fp-zone { min-height:80px; }
+  .fp-lib { font-family:'Cinzel',serif; font-size:0.68rem; letter-spacing:1px; text-transform:uppercase; color:var(--ink-light); margin:8px 0 3px; }
+  .fp-cases { display:inline-flex; gap:4px; vertical-align:middle; margin-left:8px; }
+  .fp-cases span { width:16px; height:16px; border:1px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-size:0.75rem; background:rgba(255,255,255,0.4); }
+  .fp-enreg { position:sticky; bottom:0; display:flex; gap:10px; align-items:center; justify-content:flex-end; padding:10px 0 2px; background:linear-gradient(to top, rgba(236,225,186,0.97) 70%, rgba(236,225,186,0)); z-index:3; }
+  @media (max-width: 760px) {
+    .fp-grille { grid-template-columns:1fr; }
+    .fp-table thead { display:none; }
+    .fp-table tr:not(.fp-base):not(.fp-note-base) td { display:block; border:none; padding:2px 6px; }
+    .fp-table tr:not(.fp-base):not(.fp-note-base) td:first-child { padding-top:8px; font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:1px; text-transform:uppercase; color:var(--ink-light); }
+    .fp-table tr:not(.fp-base):not(.fp-note-base) { display:block; border-bottom:1px solid rgba(107,76,30,0.2); padding-bottom:6px; }
+    .fp-neutre { text-align:left; }
+  }
+  /* ── Impression du livret ── */
+  #fp-impression { position:absolute; left:-99999px; top:0; }
+    .fp-page { position:relative; width:297mm; height:210mm; overflow:hidden; page-break-after:always; break-after:page; }
+    .fp-page:last-child { page-break-after:auto; break-after:auto; }
+    .fp-page > img { position:absolute; inset:0; width:297mm; height:210mm; }
+    .fp-c { position:absolute; overflow:hidden; font-family:'IM Fell English',Georgia,serif; color:#2a1d0c; line-height:1.18; white-space:pre-wrap; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .fp-c.centre { display:flex; align-items:center; justify-content:center; text-align:center; }
+    .fp-c b { font-weight:700; }
+  @media print {
+    @page { size: A4 landscape; margin: 0; }
+    body.fp-imprime > *:not(#fp-impression) { display:none !important; }
+    body.fp-imprime { background:none !important; margin:0; padding:0; }
+    body.fp-imprime #fp-impression { position:static; }
+  }`;
+
+  function installerFichePerso() {
+    const style = document.createElement('style');
+    style.textContent = FP_CSS;
+    document.head.appendChild(style);
+
+    // Bouton d'onglet juste à droite de « Le BG »
+    const btnBg = $('onglet-bg-btn');
+    if (!btnBg) return;
+    btnBg.insertAdjacentHTML('afterend', `<button class="onglet-btn" id="onglet-fiche-btn" onclick="showOnglet('fiche', this)">Fiche perso</button>`);
+    const zone = document.createElement('div');
+    zone.id = 'onglet-fiche';
+    zone.style.display = 'none';
+    $('onglet-bg').insertAdjacentElement('afterend', zone);
+    zone.addEventListener('click', surClicFiche);
+    zone.addEventListener('input', e => { if (e.target.dataset.fp) marquerModifie(); });
+
+    const imp = document.createElement('div');
+    imp.id = 'fp-impression';
+    document.body.appendChild(imp);
+
+    const showOrigine = window.showOnglet;
+    window.showOnglet = function (id, btn) {
+      if (id === 'fiche') {
+        ['bg', 'orga', 'liens', 'chroniques'].forEach(o => { const el = $('onglet-' + o); if (el) el.style.display = 'none'; });
+        zone.style.display = '';
+        document.querySelectorAll('.onglet-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        chargerFiche(false);
+        return;
+      }
+      if (FP.modifie && !confirm('Vos notes de jeu ne sont pas enregistrées. Quitter quand même ?')) return;
+      FP.modifie = false;
+      zone.style.display = 'none';
+      return showOrigine.apply(this, arguments);
+    };
+
+    // Nouveau personnage affiché : on oublie la fiche précédente
+    const renderOrigine = window.renderFiche;
+    window.renderFiche = function (p) {
+      renderOrigine.apply(this, arguments);
+      if (!p || p.idPerso !== FP.idPerso) { FP.data = null; FP.idPerso = p ? p.idPerso : null; FP.modifie = false; zone.innerHTML = ''; }
+    };
+    window.addEventListener('beforeunload', e => { if (FP.modifie) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('afterprint', () => document.body.classList.remove('fp-imprime'));
+  }
+
+  function emailFiche() { return (state.perso && state.perso.email) || state.email; }
+
+  async function chargerFiche(forcer) {
+    const zone = $('onglet-fiche');
+    if (!state.perso) return;
+    if (FP.data && !forcer && FP.idPerso === state.perso.idPerso) { rendreFiche(); return; }
+    FP.idPerso = state.perso.idPerso;
+    zone.innerHTML = `<div class="uv-vide" style="padding:20px">Lecture de la fiche${forcer ? ' (actualisation)' : ''}…</div>`;
+    try {
+      const id = FP.idPerso;
+      const r = await gs('getFichePerso', emailFiche(), id, !!forcer);
+      if (FP.idPerso !== id) return;
+      if (!r || !r.ok) throw new Error((r && r.msg) || 'Erreur de lecture.');
+      FP.data = r;
+      FP.modifie = false;
+      rendreFiche();
+    } catch (e) {
+      zone.innerHTML = `<div class="msg-error" style="display:block">${esc(e.message)}</div>`;
+    }
+  }
+
+  function rendreFiche() {
+    const zone = $('onglet-fiche');
+    const d = FP.data || {};
+    const f = d.fiche, n = d.notes || {};
+    const formLien = `<div class="fp-carte">
+        <h3>Lien de la fiche Google Sheet</h3>
+        <div class="uv-desc" style="margin-top:0">Collez ici le lien de votre fiche personnage (le Google Sheet transmis par les orgas).</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="url" id="fp-lien" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(d.lien || '')}" style="flex:1;min-width:220px">
+          <button class="btn btn-sm" data-fp-act="lien">Enregistrer le lien</button>
+          ${d.lien ? '<button class="btn btn-sm btn-ghost" data-fp-act="annuler-lien">Annuler</button>' : ''}
+        </div>
+        <div class="msg-error" id="fp-lien-err"></div>
+      </div>`;
+    if (!d.lien) { zone.innerHTML = formLien; return; }
+
+    const barre = `<div class="fp-barre">
+        ${f ? `<span class="fp-statut${/valid/i.test(f.statut) && !/pas encore/i.test(f.statut) ? ' ok' : ''}">${esc(f.statut || 'Statut inconnu')}</span>` : ''}
+        <a class="btn btn-sm" href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir le Google Sheet ↗</a>
+        <button class="btn btn-sm" data-fp-act="actualiser">↻ Actualiser</button>
+        ${f ? '<button class="btn btn-sm" data-fp-act="imprimer">🖨 Imprimer le livret</button>' : ''}
+        <button class="btn btn-sm btn-ghost" data-fp-act="changer-lien">Changer le lien</button>
+        ${f ? `<span class="uv-meta" style="margin-left:auto">Lue le ${esc(f.lu)}</span>` : ''}
+      </div>`;
+    if (!f) {
+      zone.innerHTML = barre + `<div class="msg-error" style="display:block">${esc(d.erreur || 'Fiche illisible.')}</div>`;
+      return;
+    }
+
+    const jauge = (titre, max, cle, noteSheet) => `
+      <div class="fp-lib">${titre}</div>
+      <div class="fp-jauge">
+        <div class="fp-max">${esc(max || '—')}<small>max</small></div>
+        <div>
+          <div class="fp-actuel">Actuel :
+            <button class="btn btn-sm btn-ghost" data-fp-act="moins" data-cle="${cle}">−</button>
+            <input type="number" data-fp="${cle}" value="${esc(n[cle] != null && n[cle] !== '' ? n[cle] : '')}" placeholder="${esc(max || '')}">
+            <button class="btn btn-sm btn-ghost" data-fp-act="plus" data-cle="${cle}">+</button>
+          </div>
+          ${noteSheet ? `<div class="fp-sheet-note" style="margin-top:4px">${esc(noteSheet)}</div>` : ''}
+        </div>
+      </div>`;
+
+    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
+    const nbOblig = parseInt((String(f.neutresObligatoires).match(/\d+/) || [2])[0], 10);
+    const cases = Array.from({ length: Math.max(7, nbNeutres) }, (_, i) =>
+      `<span>${i < nbNeutres ? '✗' : ''}</span>`).join('');
+
+    let lignes = '';
+    FP_BASES.forEach(([base, cle]) => {
+      const cs = f.caracs.filter(c => c.base === base);
+      if (!cs.length) return;
+      lignes += `<tr class="fp-base"><td colspan="4">${esc(base)}</td></tr>`;
+      cs.forEach(c => {
+        lignes += `<tr><td>${esc(c.nom)}</td><td class="fp-trait">${esc(c.trait || '—')}</td>
+          <td class="fp-prero">${c.details.map(x => `<div>${esc(x)}</div>`).join('')}</td>
+          <td class="fp-neutre">${c.neutre ? '✓' : ''}</td></tr>`;
+      });
+      lignes += `<tr class="fp-note-base"><td colspan="4"><div class="fp-lib" style="margin-top:2px">Notes de jeu — ${esc(base)}</div>
+        <textarea data-fp="${cle}" placeholder="Ce qui a changé en jeu (gains, pertes, événements…)">${esc(n[cle] || '')}</textarea></td></tr>`;
+    });
+
+    const r = f.ressources || {};
+    zone.innerHTML = barre + `
+      <div class="fp-grille">
+        <div>
+          <div class="fp-carte">
+            <div class="fp-nom">${esc(f.nomPerso || state.perso.nomPersonnage || '—')}</div>
+            ${f.nomJoueur ? `<div class="uv-meta">Joué par ${esc(f.nomJoueur)}</div>` : ''}
+            ${f.typePerso ? `<div class="uv-meta">${esc(f.typePerso)}</div>` : ''}
+            ${f.savoirFaire.length ? `<div class="fp-lib">Savoir-faire</div><div>${f.savoirFaire.map(esc).join('<br>')}</div>` : ''}
+          </div>
+          <div class="fp-carte">
+            <h3>Endurance et moral</h3>
+            ${jauge('Endurance', f.endurance, 'endActuelle', f.notesEndurance)}
+            ${jauge('Moral', f.moral, 'moralActuel', f.notesMoral)}
+          </div>
+          <div class="fp-carte">
+            <h3>Couleur(s) de la personnalité</h3>
+            ${f.couleurs.length ? f.couleurs.map(c => `<div class="fp-couleur"><span class="fp-pastille" style="background:${FP_COULEURS[c.couleur] || 'transparent'}"></span>
+              <div><b>${esc(c.couleur)}</b>${c.sens ? `<div class="fp-sheet-note">${esc(c.sens)}</div>` : ''}</div></div>`).join('')
+              : '<div class="uv-vide">Aucune couleur choisie.</div>'}
+            <div class="fp-lib">Couleurs gagnées ou changées en jeu</div>
+            <input type="text" data-fp="couleursJeu" value="${esc(n.couleursJeu || '')}" placeholder="ex : Bleu, gagné à Lunaria 2027">
+          </div>
+          <div class="fp-carte">
+            <h3>Résumé des règles</h3>
+            ${f.regles.length ? `<ul class="fp-regles" style="padding-left:18px;margin:0">${f.regles.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="uv-vide">Aucune règle particulière.</div>'}
+            ${f.securite ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-family:'Cinzel',serif;font-size:0.75rem;letter-spacing:1px">Sécurité et rappels de jeu</summary><div class="fp-securite">${esc(f.securite)}</div></details>` : ''}
+          </div>
+        </div>
+        <div>
+          <div class="fp-carte">
+            <h3 style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+              <span>Traits</span>
+              <span style="font-size:0.72rem;letter-spacing:0.5px;text-transform:none">Traits neutres choisis : ${nbNeutres}${nbOblig ? ' / ' + nbOblig + ' obligatoires' : ''}<span class="fp-cases">${cases}</span></span>
+            </h3>
+            <table class="fp-table">
+              <thead><tr><th>Caractéristique</th><th>Trait</th><th>Prérogatives et notes</th><th style="text-align:center">Neutre</th></tr></thead>
+              <tbody>${lignes}</tbody>
+            </table>
+          </div>
+          <div class="fp-carte">
+            <h3>Niveau de vie</h3>
+            <div class="fp-lib">Ressources</div>
+            <div><b>${esc(r.troc || '—')}</b>${r.texte ? ` — ${esc(r.texte)}` : ''}</div>
+            ${r.propositions ? `<div class="fp-lib">Propositions et possessions du joueur</div><div class="fp-sheet-note">${esc(r.propositions)}</div>` : ''}
+            <div class="fp-lib">Paquetage${f.encombrement ? ` — encombrement ${esc(f.encombrement)}` : ''}</div>
+            ${f.paquetage.length ? `<ul style="margin:0;padding-left:18px">${f.paquetage.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="uv-vide">Rien de choisi.</div>'}
+            <div class="fp-lib">Notes de jeu — lunaires, objets gagnés ou perdus</div>
+            <textarea class="fp-zone" data-fp="b_niveau" placeholder="ex : +3 lunaires (vente de la dague), a perdu la torche">${esc(n.b_niveau || '')}</textarea>
+          </div>
+          <div class="fp-carte">
+            <h3>Notes de jeu</h3>
+            <textarea class="fp-zone" style="min-height:120px" data-fp="general" placeholder="Événements marquants, blessures, rencontres… (GN, JdR, chroniques)">${esc(n.general || '')}</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="fp-enreg">
+        <span class="uv-meta" id="fp-etat">${n.majLe ? 'Notes enregistrées le ' + esc(n.majLe) : ''}</span>
+        <button class="btn btn-sm btn-orga" data-fp-act="enregistrer" id="fp-btn-enreg">Enregistrer les notes</button>
+      </div>`;
+  }
+
+  function marquerModifie() {
+    FP.modifie = true;
+    const e = $('fp-etat');
+    if (e) e.textContent = '● Notes non enregistrées';
+  }
+
+  async function surClicFiche(e) {
+    const b = e.target.closest('[data-fp-act]');
+    if (!b) return;
+    const act = b.dataset.fpAct;
+    if (act === 'actualiser') return chargerFiche(true);
+    if (act === 'changer-lien') { const d = FP.data; FP.data = Object.assign({}, d, { lien: '' }); rendreFiche(); FP.data = d; $('fp-lien').value = d.lien || ''; return; }
+    if (act === 'annuler-lien') return rendreFiche();
+    if (act === 'imprimer') return imprimerLivret();
+    if (act === 'plus' || act === 'moins') {
+      const inp = document.querySelector(`#onglet-fiche [data-fp="${b.dataset.cle}"]`);
+      const base = inp.value === '' ? (parseInt(inp.placeholder, 10) || 0) : (parseInt(inp.value, 10) || 0);
+      inp.value = Math.max(0, base + (act === 'plus' ? 1 : -1));
+      marquerModifie();
+      return;
+    }
+    if (act === 'lien') {
+      const lien = $('fp-lien').value.trim();
+      const err = $('fp-lien-err');
+      err.style.display = 'none';
+      b.disabled = true; b.textContent = 'Lecture…';
+      try {
+        const r = await gs('setLienFiche', emailFiche(), state.perso.idPerso, lien);
+        if (!r || !r.ok) throw new Error((r && r.msg) || 'Erreur.');
+        FP.data = r;
+        rendreFiche();
+        showToast('✦ Fiche reliée');
+      } catch (ex) {
+        err.textContent = ex.message; err.style.display = 'block';
+        b.disabled = false; b.textContent = 'Enregistrer le lien';
+      }
+      return;
+    }
+    if (act === 'enregistrer') {
+      const notes = Object.assign({}, (FP.data && FP.data.notes) || {});
+      delete notes.majLe;
+      document.querySelectorAll('#onglet-fiche [data-fp]').forEach(el => { notes[el.dataset.fp] = el.value; });
+      b.disabled = true; b.textContent = 'Enregistrement…';
+      try {
+        const r = await gs('saveNotesFiche', emailFiche(), state.perso.idPerso, notes);
+        if (!r || !r.ok) throw new Error((r && r.msg) || 'Erreur.');
+        FP.data.notes = r.notes;
+        FP.modifie = false;
+        $('fp-etat').textContent = 'Notes enregistrées le ' + r.notes.majLe;
+        showToast('✦ Notes enregistrées');
+      } catch (ex) {
+        showToast('Erreur : ' + ex.message);
+      } finally {
+        b.disabled = false; b.textContent = 'Enregistrer les notes';
+      }
+    }
+  }
+
+  // ── Impression : reproduction du livret 3 volets (A4 paysage recto-verso) ──
+  // Les fonds fiche-recto.jpg et fiche-verso.jpg sont à côté de index.html.
+  // Positions en millimètres, mesurées sur le PDF « Fiche perso 1.3 ».
+  function imprimerLivret() {
+    const f = FP.data && FP.data.fiche;
+    if (!f) return;
+    // notes en cours (même non enregistrées)
+    const n = Object.assign({}, FP.data.notes || {});
+    document.querySelectorAll('#onglet-fiche [data-fp]').forEach(el => { n[el.dataset.fp] = el.value; });
+
+    const c = (x, y, w, h, html, taille, extra) =>
+      `<div class="fp-c${extra ? ' ' + extra : ''}" data-fit="${taille}" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm;font-size:${taille}pt">${extra === 'centre' ? '<div>' + html + '</div>' : html}</div>`;
+    const t = s => esc(s || '');
+    const actuel = (cle, max) => n[cle] !== undefined && n[cle] !== '' ? `<b>Actuel : ${t(n[cle])}</b> / ${t(max)}\n` : '';
+
+    const notesJeu = [
+      n.general,
+      ...FP_BASES.map(([base, cle]) => n[cle] ? base + ' : ' + n[cle] : ''),
+      n.b_niveau ? 'Niveau de vie : ' + n.b_niveau : ''
+    ].filter(Boolean).join('\n');
+
+    const recto = [
+      c(17.8, 40.5, 27, 15.5, t(f.endurance), 24, 'centre'),
+      c(47.5, 42.5, 50, 21, actuel('endActuelle', f.endurance) + t(f.notesEndurance), 8),
+      c(17.8, 88.5, 27, 15.5, t(f.moral), 24, 'centre'),
+      c(47.5, 90, 50, 21.5, actuel('moralActuel', f.moral) + t(f.notesMoral), 8),
+      c(8, 125.5, 90, 9, f.couleurs.map(x => `<b>${t(x.couleur)}</b>${x.sens ? ' (' + t(x.sens) + ')' : ''}`).join(' · ') + (n.couleursJeu ? ' · ' + t(n.couleursJeu) : ''), 8.5),
+      c(13, 161, 79, 42, t(notesJeu), 8),
+      c(109, 37, 80, 126, (f.regles.length ? '<b>' + f.regles.map(t).join('\n') + '</b>\n\n' : '') + t(f.securite), 7),
+      c(156, 171, 38, 8, t(f.nomJoueur), 11),
+      c(218, 172, 58, 8, `<b>${t(f.nomPerso || state.perso.nomPersonnage)}</b>`, 13)
+    ].join('');
+
+    // Lignes du tableau (haut et bas en mm) dans l'ordre des caractéristiques
+    const Y = { 'Constitution': [29.7, 40.6], 'Dextérité': [40.6, 52.5], 'Physique': [52.5, 64.2], 'Charisme': [64.2, 75.9],
+      'Intellect': [75.9, 87.6], 'Savoir': [87.6, 99.2], 'Héritage culturel': [99.2, 119], 'Caractère': [119, 130.7],
+      "Etat d'esprit": [130.7, 142.4], 'Convictions': [142.4, 154.1], 'Relations': [154.1, 165.7] };
+    let verso = '';
+    const nbNeutres = parseInt(f.neutresChoisis, 10) || 0;
+    for (let i = 0; i < Math.min(nbNeutres, 7); i++) verso += c(212.2 + i * 7.45, 9.7, 6, 6, '✗', 11, 'centre');
+    verso += c(52, 15.2, 80, 5.5, '<b>Obligation : ' + t(f.neutresObligatoires).replace(/[()]/g, '').trim() + '</b>', 8.5);
+    f.caracs.forEach(k => {
+      const y = Y[k.nom];
+      if (!y) return;
+      const h = y[1] - y[0] - 0.8;
+      verso += c(68, y[0] + 0.4, 28.2, h, `<b>${t(k.trait)}</b>`, 8.5, 'centre');
+      verso += c(98, y[0] + 0.7, 161.5, h - 0.4, t(k.details.join('\n')), 8);
+      if (k.neutre) verso += c(261, y[0] + 0.4, 27, h, '✗', 14, 'centre');
+    });
+    const r = f.ressources || {};
+    verso += c(68, 166.3, 28.2, 10.8, `<b>${t(r.troc)}</b>`, 9, 'centre');
+    verso += c(131, 166.6, 129, 10.4, t(r.texte), 7);
+    verso += c(68, 178, 28.2, 16.5, f.encombrement ? `Encombrement\n<b>${t(f.encombrement)}</b>` : '', 7.5, 'centre');
+    verso += c(97.6, 178, 90, 16.5, t(f.paquetage.join(' · ')), 7.5);
+    verso += c(190.2, 185.2, 70, 9.4, t(r.propositions), 7);
+
+    const imp = $('fp-impression');
+    const dossier = (document.querySelector('script[src*="univers.js"]') || {}).src || location.href;
+    const base = dossier.replace(/[^/]*$/, '');
+    imp.innerHTML = `<div class="fp-page"><img src="${base}fiche-recto.jpg" alt="">${recto}</div>
+      <div class="fp-page"><img src="${base}fiche-verso.jpg" alt="">${verso}</div>`;
+
+    const images = [...imp.querySelectorAll('img')];
+    Promise.all(images.map(im => im.complete ? 1 : new Promise(ok => { im.onload = im.onerror = ok; }))).then(() => {
+      document.body.classList.add('fp-imprime');   // n'agit qu'à l'impression
+      // réduit la taille du texte des cases trop remplies
+      imp.querySelectorAll('[data-fit]').forEach(el => {
+        let pt = parseFloat(el.dataset.fit);
+        while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && pt > 4.5) {
+          pt -= 0.25; el.style.fontSize = pt + 'pt';
+        }
+      });
+      setTimeout(() => window.print(), 50);
+    });
   }
 
   installer();
